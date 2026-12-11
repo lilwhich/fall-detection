@@ -14,7 +14,6 @@ import json
 import os
 import sys
 
-import cv2
 import numpy as np
 import torch
 
@@ -98,40 +97,14 @@ def events_from(preds, thr=0.5, gap_frames=15):
 
 
 def read_video_kp(path):
-    """从视频抽 33 关键点，返回与 cache/kp 同构的最小序列对象。"""
-    import mediapipe as mp
-    pose = mp.solutions.pose.Pose(static_image_mode=False, model_complexity=1,
-                                  min_detection_confidence=0.5, min_tracking_confidence=0.5)
-    cap = cv2.VideoCapture(path)
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    kps, vis, ok = [], [], []
-    while True:
-        good, frame = cap.read()
-        if not good:
-            break
-        h, w = frame.shape[:2]
-        r = pose.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        if r.pose_landmarks:
-            pts = [(p.x, p.y) for p in r.pose_landmarks.landmark]
-            vv = [float(p.visibility) for p in r.pose_landmarks.landmark]
-            kps.append(pts)
-            vis.append(vv)
-            ok.append(True)
-        else:
-            kps.append([(np.nan, np.nan)] * 33)
-            vis.append([0.0] * 33)
-            ok.append(False)
-    cap.release()
-    pose.close()
+    """从视频抽 33 关键点。
 
-    n = len(kps)
-    kp = np.array(kps, dtype=np.float32)
-    seq = pose_source.Sequence(
-        name=os.path.basename(path), fps=float(fps), width=0, height=0,
-        kp=kp, vis=np.array(vis, dtype=np.float32), frame_ok=np.array(ok),
-        labels=np.full(n, C.LABEL_UNANNOTATED, dtype=np.int8),
-        seq_class="adl", fold=-1)
-    return seq
+    已改为委托 `dl.data.pose_extract.extract`（conf 0.3 + pose_scale_for 放大），
+    与训练侧完全同参。此前这里是一份 conf 0.5、不放大、不带缩放的独立实现，
+    会让推理输入与训练分布不一致，已删除。
+    """
+    from .data import pose_extract
+    return pose_extract.extract(path)
 
 
 def main():
