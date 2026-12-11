@@ -347,7 +347,25 @@ $P tests/test_dl.py               # 28 项（数据层 16 + 模型层 12）
 | `acceptance/frames_acceptance.csv` | 逐帧特征原始表，1841 行 × 26 列（带视频编号、帧号、时间戳、真实标签） |
 | `acceptance/videos_summary.csv` | 每段视频的类别、帧数、时长、姿态率、各标签帧数 |
 | `acceptance/manifest.json` | 视频清单 + 指标定义（机器可读），演示台读它 |
-| `acceptance/models/{mlp,tcn}/` | 训练权重 `fold0..4.pt`、归一化参数 `fold*_norm.npz`、`metrics.json`、`oof.csv` |
+| `acceptance/models/{mlp,tcn}/` | 训练权重 `fold0..4.pt`、归一化参数 `fold*_norm.npz`、`metrics.json`、`oof.csv`（**权重不入库**，见下方「模型权重下载」） |
+
+### 模型权重下载
+
+`.pt` 与 `.npz` 属二进制产物，不纳入版本库。需要跑深度模型推理时，从 Release 取回：
+
+| 项 | 值 |
+|---|---|
+| 下载地址 | https://github.com/lilwhich/fall-detection/releases/tag/models-v1 |
+| 附件 | `fall-detection-models-v1.zip`（3,308,245 字节）+ `SHA256SUMS.txt` |
+| SHA-256 | `2115c8e126a74995c71c62d5a0c85cb6648b4e4ebc3c55fea7799d95f9d70634` |
+
+```bash
+sha256sum -c SHA256SUMS.txt          # 期望 fall-detection-models-v1.zip: OK
+unzip fall-detection-models-v1.zip -d .   # 解出 acceptance/models/{mlp,tcn}/
+```
+
+替代方案（不下载）：用 `python -m dl.train --seqs acceptance/seqs_accept10.txt` 重训，
+约 20 秒（纯 CPU），但需先准备 URFD 数据。
 | `docs/acceptance_report.md` | 模型评价报告：数据标签来源、训练设置、结果、失败案例、局限 |
 
 ### 10 段视频与标签来源
