@@ -1,0 +1,11 @@
+﻿video_id,seq,source,class,fold,fps,frames,duration_s,width,height,pose_rate,n_normal,n_transition,n_lying,n_unlabeled,n_class_fall,n_class_lying,n_class_normal,n_class_unused,energy_max,aspect_pose_max,label_file,path
+V01,fall-20-cam0,URFD / cam0 RGB,跌倒,0,30.0,110,3.67,320,240,1.0,17,30,63,0,93,0,17,0,1.4807,1.264,urfall-cam0-falls.csv,rgb/fall-20-cam0.mp4
+V02,adl-35-cam0,URFD / cam0 RGB,日常活动（含主动躺下）,0,30.0,280,9.33,320,240,1.0,39,133,108,0,0,108,39,133,1.5283,2.634,urfall-cam0-adls.csv,rgb/adl-35-cam0.mp4
+V03,fall-06-cam0,URFD / cam0 RGB,跌倒,1,30.0,100,3.33,320,240,1.0,10,30,60,0,90,0,10,0,7.2297,1.944,urfall-cam0-falls.csv,rgb/fall-06-cam0.mp4
+V04,adl-31-cam0,URFD / cam0 RGB,日常活动（含主动躺下）,1,30.0,250,8.33,320,240,0.972,94,80,76,0,0,76,94,80,1.265,1.578,urfall-cam0-adls.csv,rgb/adl-31-cam0.mp4
+V05,fall-02-cam0,URFD / cam0 RGB,跌倒,2,30.0,110,3.67,320,240,1.0,39,30,41,0,71,0,39,0,3.6416,2.274,urfall-cam0-falls.csv,rgb/fall-02-cam0.mp4
+V06,adl-32-cam0,URFD / cam0 RGB,日常活动（含主动躺下）,2,30.0,200,6.67,320,240,1.0,74,48,78,0,0,78,74,48,1.546,1.968,urfall-cam0-adls.csv,rgb/adl-32-cam0.mp4
+V07,fall-03-cam0,URFD / cam0 RGB,跌倒,3,30.0,215,7.17,320,240,1.0,147,30,38,0,68,0,147,0,8.783,1.406,urfall-cam0-falls.csv,rgb/fall-03-cam0.mp4
+V08,adl-33-cam0,URFD / cam0 RGB,日常活动（含主动躺下）,3,30.0,200,6.67,320,240,1.0,69,66,65,0,0,65,69,66,1.311,3.078,urfall-cam0-adls.csv,rgb/adl-33-cam0.mp4
+V09,fall-09-cam0,URFD / cam0 RGB,跌倒,4,30.0,185,6.17,320,240,1.0,120,30,35,0,65,0,120,0,7.5365,2.591,urfall-cam0-falls.csv,rgb/fall-09-cam0.mp4
+V10,adl-34-cam0,URFD / cam0 RGB,日常活动（含主动躺下）,4,30.0,191,6.37,320,240,1.0,64,57,70,0,0,70,64,57,10.147,1.311,urfall-cam0-adls.csv,rgb/adl-34-cam0.mp4

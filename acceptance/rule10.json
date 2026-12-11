@@ -1,0 +1,188 @@
+[
+  {
+    "video_id": "V01",
+    "seq": "fall-20-cam0",
+    "class": "跌倒",
+    "n_events": 1,
+    "events": [
+      {
+        "t_start": 1.6,
+        "t_confirmed": 2.23,
+        "route": "B",
+        "ratio": 2.5221,
+        "drop": 0.1604
+      }
+    ],
+    "n_rejected": 0
+  },
+  {
+    "video_id": "V02",
+    "seq": "adl-35-cam0",
+    "class": "日常活动（含主动躺下）",
+    "n_events": 1,
+    "events": [
+      {
+        "t_start": 0.73,
+        "t_confirmed": 0.87,
+        "route": "B",
+        "ratio": 3.4072,
+        "drop": 0.1708
+      }
+    ],
+    "n_rejected": 2
+  },
+  {
+    "video_id": "V03",
+    "seq": "fall-06-cam0",
+    "class": "跌倒",
+    "n_events": 1,
+    "events": [
+      {
+        "t_start": 1.3,
+        "t_confirmed": 2.07,
+        "route": "B+A+B",
+        "ratio": 6.4719,
+        "drop": 0.4917
+      }
+    ],
+    "n_rejected": 0
+  },
+  {
+    "video_id": "V04",
+    "seq": "adl-31-cam0",
+    "class": "日常活动（含主动躺下）",
+    "n_events": 3,
+    "events": [
+      {
+        "t_start": 2.4,
+        "t_confirmed": 2.63,
+        "route": "B",
+        "ratio": 5.1289,
+        "drop": 0.2208
+      },
+      {
+        "t_start": 3.63,
+        "t_confirmed": 3.9,
+        "route": "B+B",
+        "ratio": 1.8808,
+        "drop": 0.3722
+      },
+      {
+        "t_start": 4.63,
+        "t_confirmed": 6.33,
+        "route": "B",
+        "ratio": 1.5446,
+        "drop": 0.4965
+      }
+    ],
+    "n_rejected": 1
+  },
+  {
+    "video_id": "V05",
+    "seq": "fall-02-cam0",
+    "class": "跌倒",
+    "n_events": 1,
+    "events": [
+      {
+        "t_start": 2.03,
+        "t_confirmed": 3.6,
+        "route": "B+A",
+        "ratio": 12.8574,
+        "drop": 0.5278
+      }
+    ],
+    "n_rejected": 0
+  },
+  {
+    "video_id": "V06",
+    "seq": "adl-32-cam0",
+    "class": "日常活动（含主动躺下）",
+    "n_events": 0,
+    "events": [],
+    "n_rejected": 2
+  },
+  {
+    "video_id": "V07",
+    "seq": "fall-03-cam0",
+    "class": "跌倒",
+    "n_events": 3,
+    "events": [
+      {
+        "t_start": 3.13,
+        "t_confirmed": 3.27,
+        "route": "B",
+        "ratio": 4.9308,
+        "drop": 0.7188
+      },
+      {
+        "t_start": 4.77,
+        "t_confirmed": 5.17,
+        "route": "B",
+        "ratio": 8.9978,
+        "drop": 0.3951
+      },
+      {
+        "t_start": 5.97,
+        "t_confirmed": 7.13,
+        "route": "B+A",
+        "ratio": 3.1197,
+        "drop": 0.6201
+      }
+    ],
+    "n_rejected": 0
+  },
+  {
+    "video_id": "V08",
+    "seq": "adl-33-cam0",
+    "class": "日常活动（含主动躺下）",
+    "n_events": 2,
+    "events": [
+      {
+        "t_start": 2.5,
+        "t_confirmed": 2.63,
+        "route": "B",
+        "ratio": 6.5236,
+        "drop": 0.2771
+      },
+      {
+        "t_start": 4.13,
+        "t_confirmed": 4.77,
+        "route": "B+A+A+A",
+        "ratio": 1.1252,
+        "drop": 0.3646
+      }
+    ],
+    "n_rejected": 1
+  },
+  {
+    "video_id": "V09",
+    "seq": "fall-09-cam0",
+    "class": "跌倒",
+    "n_events": 2,
+    "events": [
+      {
+        "t_start": 4.17,
+        "t_confirmed": 4.3,
+        "route": "B+A+B",
+        "ratio": 1.5535,
+        "drop": 0.659
+      },
+      {
+        "t_start": 5.73,
+        "t_confirmed": 6.13,
+        "route": "A",
+        "ratio": 5.7781,
+        "drop": 0.4458
+      }
+    ],
+    "n_rejected": 0
+  },
+  {
+    "video_id": "V10",
+    "seq": "adl-34-cam0",
+    "class": "日常活动（含主动躺下）",
+    "n_events": 0,
+    "events": [],
+    "n_rejected": 2
+  }
+]
