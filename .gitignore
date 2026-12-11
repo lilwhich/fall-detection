@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+build/
+dist/
+*.spec
+
+# 上传/转码中间产物
+*.part
+*.tmp
+videos/_*
+output/_*
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# 本机解释器路径（start_demo 脚本会读，不入库）
+.python_path
+
+# 本地数据集（URFD 约 94 MB，按 README 自行下载；可用 FALL_URFD 指向别处）
+data/urfd/
+
+# 深度学习训练输出（run 目录体积大，结论已固化到 acceptance/）
+dl_out/
+acceptance/logs/
+
+# 本地日志
+*.log
+
+# 模型权重不入库（共约 3.6 MB）：按 README 从 Release 下载并校验 SHA-256，
+# 或用 dl.train --seqs acceptance/seqs_accept10.txt 重新训练（约 20 秒）
+acceptance/models/**/*.pt
+acceptance/models/**/*.npz
+*.pt
+*.npz

@@ -1,0 +1,17 @@
+# 统一换行：bat 必须 CRLF，其余交给 Git 自动判定
+* text=auto
+*.bat text eol=crlf
+*.sh  text eol=lf
+*.py  text eol=lf
+*.md  text eol=lf
+
+# 二进制（避免被当作文本处理）
+*.mp4 binary
+*.png binary
+*.jpg binary
+*.docx binary
+*.xlsx binary
+
+# 锁文件与生成物不做 diff
+*.pt binary
+*.npz binary
