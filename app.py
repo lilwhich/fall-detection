@@ -1,0 +1,423 @@
+# -*- coding: utf-8 -*-
+"""
+跌倒检测演示台 · 本地服务
+    静态页面 + 视频列表 + 上传新视频 + 后台处理队列(带进度) + 删除
+
+启动: python app.py [端口]
+     默认 http://127.0.0.1:8765
+"""
+import os, re, sys, json, time, queue, threading, traceback, mimetypes, urllib.parse
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+
+import pipeline
+
+BASE = pipeline.BASE
+VIDEOS = pipeline.VIDEOS
+OUTPUT = pipeline.OUTPUT
+DEMODIR = pipeline.DEMODIR
+
+JOBS = {}
+JOB_Q = queue.Queue()
+OUTPUT_LOCK = threading.Lock()      # 处理任务串行执行，避免抢 CPU
+
+
+# ---------------------------------------------------------------- 任务队列
+def new_job(name, path):
+    jid = "j%d" % int(time.time() * 1000 % 100000000)
+    JOBS[jid] = {"id": jid, "name": name, "path": path, "state": "queued",
+                 "progress": 0.0, "stage": "排队中", "error": None,
+                 "created": time.time(), "finished": None, "meta": None}
+    JOB_Q.put(jid)
+    return jid
+
+
+def job_worker():
+    while True:
+        jid = JOB_Q.get()
+        job = JOBS.get(jid)
+        if not job:
+            continue
+        job["state"] = "running"
+        try:
+            def cb(frac, stage, _j=job):
+                _j["progress"] = round(float(frac), 3)
+                _j["stage"] = stage
+            data = pipeline.process(job["path"], cb)
+            job["meta"] = {
+                "name": data["name"], "duration": data["duration"],
+                "w": data["meta"]["w"], "h": data["meta"]["h"],
+                "fps": data["meta"]["fps"], "fall_count": data["fall_count"],
+                "events": data["events"], "elapsed": data["meta"]["elapsed"],
+            }
+            job["progress"], job["stage"], job["state"] = 1.0, "完成", "done"
+        except Exception as e:
+            job["state"] = "error"
+            job["error"] = f"{type(e).__name__}: {e}"
+            job["stage"] = "失败"
+            job["trace"] = traceback.format_exc()[-1200:]
+            print(f"[JOB ERROR] {jid}\n{job['trace']}")
+        finally:
+            job["finished"] = time.time()
+
+
+threading.Thread(target=job_worker, daemon=True).start()
+
+
+# ---------------------------------------------------------------- 业务接口
+ACC_DIR = os.path.join(BASE, "acceptance")
+_ACC_CACHE = {}
+
+
+def _acc_pick(*names):
+    """在 acceptance/ 里按顺序挑第一个存在的文件，返回可直接下载的 URL。
+
+    用于兼容两种命名：本机中文名（便于交付）与包内 ASCII 名（避免 zip 编码损坏）。
+    """
+    for n in names:
+        if os.path.isfile(os.path.join(ACC_DIR, n)):
+            return "/acceptance/" + urllib.parse.quote(n)
+    return None
+
+
+def acceptance_payload():
+    """验收交付数据的只读摘要：10 段视频清单、逐帧指标预览、模型结果、文件下载路径。
+
+    数据源是 acceptance/manifest.json 与 acceptance/models/*/metrics.json，
+    均为真实运行产物；文件缺失时返回空表而不是编造。
+    """
+    key = "payload"
+    if key in _ACC_CACHE:
+        return _ACC_CACHE[key]
+
+    man_path = os.path.join(ACC_DIR, "manifest.json")
+    if not os.path.isfile(man_path):
+        return {"ready": False, "hint": "未找到 acceptance/manifest.json，请先运行 python -m dl.acceptance"}
+    with open(man_path, encoding="utf-8") as f:
+        man = json.load(f)
+
+    models = []
+    for sub, label in (("mlp", "MLP（1.0s 窗）"), ("tcn", "TCN（1.0s 窗）")):
+        p = os.path.join(ACC_DIR, "models", sub, "metrics.json")
+        if not os.path.isfile(p):
+            continue
+        with open(p, encoding="utf-8") as f:
+            m = json.load(f)
+        ci = m.get("macro_f1_ci95") or [0, 0]
+        models.append({
+            "name": label, "windows": m["windows"],
+            "macro_f1": round(m["overall"]["macro_f1"], 4),
+            "ci": [round(ci[0], 4), round(ci[1], 4)],
+            "acc": round(m["overall"]["accuracy"], 4),
+            "fall_recall": round(m["overall"]["fall_recall"], 4),
+            "lying_as_fall": round(m["overall"]["lying_false_fall_rate"], 4),
+            "params": m["params"], "ms": m["inference_ms_per_window"],
+        })
+
+    rule = []
+    rp = os.path.join(ACC_DIR, "rule10.json")
+    if os.path.isfile(rp):
+        with open(rp, encoding="utf-8") as f:
+            for x in json.load(f):
+                rule.append({"video_id": x["video_id"], "seq": x["seq"],
+                             "class": x["class"], "n_events": x["n_events"]})
+
+    frames_head = []
+    fp = os.path.join(ACC_DIR, "frames_acceptance.csv")
+    if os.path.isfile(fp):
+        import csv
+        with open(fp, encoding="utf-8-sig", newline="") as f:
+            for i, row in enumerate(csv.DictReader(f)):
+                if i >= 24:
+                    break
+                frames_head.append(row)
+
+    cols = [d["column"] for d in man.get("metric_doc", [])]
+    zh = {d["column"]: d["name_zh"] for d in man.get("metric_doc", [])}
+    payload = {
+        "ready": True,
+        "generated_at": man.get("generated_at"),
+        "dataset": man.get("dataset"),
+        "selection_rule": man.get("selection_rule"),
+        "label_source": man.get("label_source"),
+        "frames_total": man.get("frames_total"),
+        "videos": man.get("videos", []),
+        "models": models,
+        "rule": rule,
+        "frames_head": frames_head,
+        "frame_cols": cols,
+        "frame_cols_zh": zh,
+        "files": {
+            "xlsx": _acc_pick("跌倒检测_验收交付.xlsx", "acceptance_delivery.xlsx"),
+            "frames": "/acceptance/frames_acceptance.csv",
+            "summary": "/acceptance/videos_summary.csv",
+        },
+    }
+    _ACC_CACHE[key] = payload
+    return payload
+
+
+def list_videos():
+    items = []
+    if not os.path.isdir(DEMODIR):
+        return items
+    for fn in os.listdir(DEMODIR):
+        if not fn.endswith(".json"):
+            continue
+        fp = os.path.join(DEMODIR, fn)
+        try:
+            with open(fp, encoding="utf-8") as f:
+                d = json.load(f)
+        except Exception:
+            continue
+        name = d.get("name") or fn[:-5]
+
+        def exists(rel):
+            return bool(rel) and os.path.isfile(os.path.join(BASE, rel))
+
+        items.append({
+            "id": name,
+            "name": name,
+            "video": d.get("video") or f"videos/{name}.mp4",
+            "feature": d.get("feature"),
+            "sidebyside": d.get("sidebyside"),
+            "poster": d.get("poster"),
+            "feature_poster": d.get("feature_poster"),
+            "has_feature": exists(d.get("feature")),
+            "has_sidebyside": exists(d.get("sidebyside")),
+            "duration": d.get("duration", 0),
+            "fps": d.get("fps", 0),
+            "w": d.get("w", 0), "h": d.get("h", 0),
+            "fall_count": d.get("fall_count", 0),
+            "events": d.get("events", []),
+            "segments": d.get("segments", []),
+            "created": d.get("created") or os.path.getmtime(fp),
+        })
+
+    def sort_key(it):
+        # 数字名(1/2)按序在前，其余按新到旧
+        n = it["id"]
+        if n.isdigit():
+            return (0, int(n), 0)
+        return (1, 0, -it["created"])
+
+    items.sort(key=sort_key)
+    return items
+
+
+def delete_video(name):
+    name = pipeline.safe_name(name)
+    victims = [
+        os.path.join(VIDEOS, name + ".mp4"),
+        os.path.join(DEMODIR, name + ".json"),
+        os.path.join(OUTPUT, name + "_sidebyside.mp4"),
+        os.path.join(OUTPUT, name + "_feature.mp4"),
+        os.path.join(OUTPUT, name + "_poster.jpg"),
+        os.path.join(OUTPUT, name + "_feature_poster.jpg"),
+    ]
+    removed = []
+    for p in victims:
+        if os.path.isfile(p):
+            os.remove(p)
+            removed.append(os.path.relpath(p, BASE).replace("\\", "/"))
+    return removed
+
+
+# ---------------------------------------------------------------- HTTP
+class Handler(SimpleHTTPRequestHandler):
+    server_version = "FallDemo/2.0"
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=BASE, **kw)
+
+    # --- 响应助手 ---
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def read_json(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0:
+            return {}
+        try:
+            return json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+        except Exception:
+            return {}
+
+    # --- GET ---
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/api/ping":
+            return self.send_json({"ok": True, "videos": len(list_videos())})
+        if path == "/api/videos":
+            return self.send_json({"videos": list_videos()})
+        if path == "/api/jobs":
+            js = sorted(JOBS.values(), key=lambda j: j["created"], reverse=True)[:20]
+            return self.send_json({"jobs": js})
+        if path == "/api/job":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            jid = (q.get("id") or [""])[0]
+            if jid not in JOBS:
+                return self.send_json({"error": "no such job"}, 404)
+            return self.send_json(JOBS[jid])
+        if path == "/api/acceptance":
+            return self.send_json(acceptance_payload())
+        if path.startswith("/api/"):
+            return self.send_json({"error": "not found"}, 404)
+        return self.serve_file(path)
+
+    # --- POST ---
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/api/upload":
+            return self.api_upload()
+        if path == "/api/process":
+            body = self.read_json()
+            name = pipeline.safe_name(body.get("name") or body.get("file") or "")
+            src = os.path.join(VIDEOS, name + ".mp4")
+            if not os.path.isfile(src):
+                return self.send_json({"error": "文件不存在: " + name}, 404)
+            jid = new_job(name, src)
+            return self.send_json({"ok": True, "job": jid, "name": name})
+        if path == "/api/scan":
+            pending = []
+            for fn in sorted(os.listdir(VIDEOS)):
+                if not fn.lower().endswith(".mp4") or fn.startswith("_"):
+                    continue
+                nm = fn[:-4]
+                if not os.path.exists(os.path.join(DEMODIR, nm + ".json")):
+                    pending.append(nm)
+            jids = [new_job(n, os.path.join(VIDEOS, n + ".mp4")) for n in pending]
+            return self.send_json({"ok": True, "queued": len(jids),
+                                   "names": pending, "job": jids[0] if jids else None})
+        if path == "/api/delete":
+            body = self.read_json()
+            name = pipeline.safe_name(body.get("name") or "")
+            if not name:
+                return self.send_json({"error": "缺少名称"}, 400)
+            removed = delete_video(name)
+            return self.send_json({"ok": True, "removed": removed})
+        return self.send_json({"error": "not found"}, 404)
+
+    def api_upload(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0:
+            return self.send_json({"error": "空文件"}, 400)
+        raw = self.headers.get("X-Filename") or "video.mp4"
+        fn = urllib.parse.unquote(raw)
+        name = pipeline.unique_name(pipeline.safe_name(fn))
+        dest = os.path.join(VIDEOS, name + ".mp4")
+        tmp = dest + ".part"
+        got = 0
+        t0 = time.time()
+        with open(tmp, "wb") as f:
+            while got < n:
+                chunk = self.rfile.read(min(1 << 20, n - got))
+                if not chunk:
+                    break
+                f.write(chunk)
+                got += len(chunk)
+        if got != n:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            return self.send_json({"error": f"上传不完整 {got}/{n}"}, 400)
+        os.replace(tmp, dest)
+        size_mb = got / 1048576
+        rate = size_mb / max(time.time() - t0, 1e-3)
+        print(f"[UPLOAD] {name}.mp4  {size_mb:.1f}MB  {rate:.1f}MB/s")
+        jid = new_job(name, dest)
+        return self.send_json({"ok": True, "job": jid, "name": name,
+                               "size": got, "seconds": round(time.time() - t0, 1)})
+
+    # --- 静态文件（支持 Range，视频可任意拖动） ---
+    def serve_file(self, path):
+        rel = urllib.parse.unquote(path.lstrip("/")) or "demo.html"
+        if rel == "":
+            rel = "demo.html"
+        full = os.path.abspath(os.path.join(BASE, rel))
+        if not full.startswith(BASE):
+            return self.send_json({"error": "forbidden"}, 403)
+        if os.path.isdir(full):
+            full = os.path.join(full, "index.html")
+        if not os.path.isfile(full):
+            return self.send_json({"error": "not found: " + rel}, 404)
+
+        size = os.path.getsize(full)
+        ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript",):
+            ctype += "; charset=utf-8"
+
+        start, end = 0, size - 1
+        code = 200
+        rng = self.headers.get("Range") or ""
+        m = re.match(r"bytes=(\d*)-(\d*)$", rng.strip())
+        if m and size > 0:
+            a, b = m.group(1), m.group(2)
+            if a:
+                start = int(a)
+                end = int(b) if b else size - 1
+            elif b:                                   # 后缀范围: bytes=-N
+                start = max(0, size - int(b))
+            end = min(end, size - 1)
+            if start > end:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            code = 206
+
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if code == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+        with open(full, "rb") as f:
+            f.seek(start)
+            remain = end - start + 1
+            while remain > 0:
+                chunk = f.read(min(1 << 20, remain))
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                remain -= len(chunk)
+
+    def log_message(self, fmt, *args):
+        msg = fmt % args
+        if any(k in msg for k in (" 404 ", " 403 ", " 500 ", " 416 ")):
+            sys.stderr.write(f"  {msg}\n")
+
+
+def main():
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    print("=" * 58)
+    print("  跌倒检测演示台")
+    print(f"  打开: http://127.0.0.1:{port}/demo.html")
+    print(f"  视频: {len(list_videos())} 个已入库")
+    print("  Ctrl+C 停止")
+    print("=" * 58)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止")
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

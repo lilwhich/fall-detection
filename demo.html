@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>跌倒检测演示台 · 双路特征融合</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1420'/%3E%3Ccircle cx='16' cy='9' r='3.4' fill='%234c9aff'/%3E%3Cpath d='M16 13v7M16 15l-6 3M16 15l6 3M16 20l-4 8M16 20l5 8' stroke='%234c9aff' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0e1420; --panel:#161f2e; --panel2:#1d2941; --line:#2a3a55;
+    --txt:#e8eef8; --dim:#8fa3c0; --accent:#4c9aff;
+    --stand:#38c172; --still:#6b7c93; --tilt:#f2c94c; --drop:#f2994a; --down:#eb5757;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2a44 0%,var(--bg) 60%);
+       color:var(--txt);font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;}
+  .wrap{max-width:1280px;margin:0 auto;padding:20px 24px 40px}
+  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+  h1{font-size:20px;margin:0;letter-spacing:1px}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--dim);font-size:12.5px}
+  .tabs{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .tab{padding:8px 15px;border-radius:8px;border:1px solid var(--line);background:var(--panel);
+       color:var(--dim);cursor:pointer;font-size:13px;transition:.18s;white-space:nowrap}
+  .tab:hover{border-color:var(--accent);color:var(--txt)}
+  .tab.on{background:var(--accent);border-color:var(--accent);color:#08111f;font-weight:700}
+  .tab .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--down);
+            margin-left:6px;vertical-align:2px}
+  .tab .del{margin-left:8px;opacity:.38;font-size:15px;line-height:1}
+  .tab .del:hover{opacity:1;color:#ff9b9b}
+  .upbtn{padding:8px 14px;border-radius:8px;border:1px dashed #3d5a83;background:#132033;
+         color:#9fd0ff;cursor:pointer;font-size:13px;transition:.18s}
+  .upbtn:hover{border-color:var(--accent);background:#182b45}
+  .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:18px;align-items:start}
+  .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .card h3{margin:0 0 10px;font-size:13px;color:var(--dim);font-weight:600;letter-spacing:.5px}
+  video{width:100%;border-radius:10px;background:#000;display:block}
+  .vf-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .vf-head h3{margin:0}
+  .vf-head .hint{font-size:11.5px;color:#63799a}
+  .segbtns{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .segbtns button{background:#132033;border:0;color:var(--dim);font-size:12px;padding:6px 12px;cursor:pointer}
+  .segbtns button.on{background:var(--accent);color:#08111f;font-weight:700}
+  .state-row{display:flex;align-items:baseline;gap:10px;margin:2px 0 14px}
+  .state{font-size:34px;font-weight:800;letter-spacing:2px}
+  .clock{font-family:Consolas,monospace;font-size:15px;color:var(--dim)}
+  .fall-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;
+              background:rgba(235,87,87,.16);color:#ff9b9b;border:1px solid rgba(235,87,87,.5)}
+  .feat{margin:10px 0}
+  .feat .lab{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:4px}
+  .bar{height:8px;border-radius:6px;background:#0d1626;overflow:hidden;border:1px solid #22304a}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f6bd8,#4c9aff);transition:width .12s linear}
+  .verdict{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;font-size:13px;color:var(--dim)}
+  .verdict b{color:#ff8a8a;font-size:20px}
+  .timeline{position:relative;height:44px;margin:6px 0 2px;border-radius:8px;overflow:hidden;
+            background:#0d1626;border:1px solid #22304a;cursor:pointer}
+  .seg{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;
+       font-size:11px;color:#0b1220;font-weight:700;overflow:hidden;white-space:nowrap}
+  .playhead{position:absolute;top:0;bottom:0;width:3px;background:#fff;pointer-events:none;z-index:9;
+            border-radius:2px;box-shadow:0 0 0 1px rgba(4,8,16,.65),0 0 10px rgba(255,255,255,.85)}
+  .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-family:Consolas,monospace}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+  th{color:var(--dim);font-weight:600;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+  td{padding:7px 8px;border-bottom:1px solid #1d2739}
+  tr.ev{cursor:pointer}
+  tr.ev:hover td{background:#1a2740}
+  .t{font-family:Consolas,monospace;color:#9fd0ff}
+  .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;background:#22304a;color:#9fb4d4}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  footer{margin-top:22px;color:#5d6f8a;font-size:11.5px;text-align:center}
+  /* 处理进度 */
+  #prog{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:60;min-width:340px;
+        background:#131d2e;border:1px solid #2c4160;border-radius:12px;padding:12px 16px;
+        box-shadow:0 12px 40px rgba(0,0,0,.55);display:none}
+  #prog .p1{display:flex;justify-content:space-between;font-size:12.5px;color:#cfe0f7;margin-bottom:8px}
+  #prog .track{height:7px;border-radius:6px;background:#0c1524;overflow:hidden;border:1px solid #24344c}
+  #prog .track i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f6bd8,#4c9aff);transition:width .25s}
+  #prog .p2{font-size:11px;color:#6f86a6;margin-top:7px;font-family:Consolas,monospace}
+  .dropmask{position:fixed;inset:0;z-index:80;background:rgba(8,16,28,.82);display:none;
+            align-items:center;justify-content:center;border:3px dashed #4c9aff;font-size:20px;color:#bcd9ff}
+  .dropmask.on{display:flex}
+  .empty{padding:40px 16px;text-align:center;color:#6f86a6;font-size:13px;line-height:2}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>跌倒检测演示台 <span>· 双路特征融合</span></h1>
+      <div class="sub">路线 A 姿态形态翻转　+　路线 B 背景建模几何　+　帧差运动能量　·　任意新视频可直接拖入识别</div>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <button class="upbtn" id="upbtn">＋ 添加视频</button>
+    <button class="upbtn" id="scanbtn" title="处理放进 videos 文件夹但还没识别的视频">↻ 扫描</button>
+    <button class="upbtn" id="accbtn" title="验收交付：10 段视频逐帧指标、Excel 与模型训练结果">▤ 验收数据</button>
+    <input type="file" id="file" accept="video/*" multiple hidden>
+  </header>
+
+  <div class="grid">
+    <div class="stack">
+      <div class="card">
+        <h3>监控画面</h3>
+        <video id="v" muted loop playsinline controls></video>
+        <div style="margin-top:12px">
+          <h3 style="margin-bottom:6px">动作时间轴（点击跳转）</h3>
+          <div class="timeline" id="tl"><div class="playhead" id="ph" style="left:0"></div></div>
+          <div class="axis"><span>0.0s</span><span id="dur">-</span></div>
+          <div class="legend">
+            <span><i style="background:var(--stand)"></i>站立/行走</span>
+            <span><i style="background:var(--still)"></i>静止</span>
+            <span><i style="background:var(--tilt)"></i>倾斜</span>
+            <span><i style="background:var(--drop)"></i>下坠</span>
+            <span><i style="background:var(--down)"></i>倒地</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="vf-head">
+          <h3>骨骼特征视图</h3>
+          <span class="hint">与上方画面逐帧同步　·　蓝点=骨架　黄框=前景　暖色=运动</span>
+          <div class="segbtns" id="modes">
+            <button data-m="feature" class="on">特征特写</button>
+            <button data-m="sidebyside">分屏对照</button>
+          </div>
+        </div>
+        <video id="vf" muted loop playsinline preload="auto"></video>
+      </div>
+    </div>
+
+    <div class="stack">
+    <div class="card">
+      <h3>实时状态</h3>
+      <div class="state-row">
+        <div class="state" id="st">—</div>
+        <div class="clock"><span id="tnow">0.00</span> s</div>
+      </div>
+      <div id="badge"></div>
+
+      <div class="feat">
+        <div class="lab"><span>人体框宽高比</span><span id="vasp">—</span></div>
+        <div class="bar"><i id="basp"></i></div>
+      </div>
+      <div class="feat">
+        <div class="lab"><span>髋部高度（越大越低）</span><span id="vhip">—</span></div>
+        <div class="bar"><i id="bhip"></i></div>
+      </div>
+      <div class="feat">
+        <div class="lab"><span>躯干与竖直夹角</span><span id="vang">—</span></div>
+        <div class="bar"><i id="bang"></i></div>
+      </div>
+      <div class="feat">
+        <div class="lab"><span>帧差运动能量</span><span id="ven">—</span></div>
+        <div class="bar"><i id="ben"></i></div>
+      </div>
+
+      <div class="verdict">
+        检出跌倒 <b id="cnt">0</b> 次
+        <div id="evlist" style="margin-top:6px"></div>
+      </div>
+      <div id="meta" style="margin-top:12px;font-size:11.5px;color:#5f7695;font-family:Consolas,monospace"></div>
+    </div>
+
+    <div class="card">
+      <h3>判定标准速查</h3>
+      <table style="font-size:12px">
+        <tbody>
+          <tr><td style="color:#a9bcd6">宽高比 &gt; <b class="t">1.25</b></td><td>形态判为“横躺”</td></tr>
+          <tr><td style="color:#a9bcd6">1.10 ~ 1.25</td><td>倾斜缓冲带（弯腰/起跳）</td></tr>
+          <tr><td style="color:#a9bcd6">连续 ≥ <b class="t">5</b> 帧</td><td>0.2 秒，滤掉抖动</td></tr>
+          <tr><td style="color:#a9bcd6">前 <b class="t">1.5</b> 秒有站立</td><td>排除“一开始就躺着”</td></tr>
+          <tr><td style="color:#a9bcd6">两路相距 &lt; <b class="t">1.0</b> 秒</td><td>合并为同一次跌倒</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:10px;font-size:11.5px;color:#63799a;line-height:1.7">
+        A 路取骨架关键点几何，B 路取背景建模前景框几何；<br>
+        任一路满足三条件即计数，两路互为兜底。
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <h3>动作事件日志（时刻 · 动作 · 判据）</h3>
+    <table>
+      <thead><tr><th style="width:90px">时间戳</th><th style="width:110px">动作</th><th>判定依据</th><th style="width:90px">触发路线</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table>
+  </div>
+
+  <div class="card" id="acccard" style="margin-top:18px;display:none">
+    <h3>验收交付数据 <span style="font-size:12px;color:#7f95b3;font-weight:400">10 段视频 · 逐帧指标 · 模型训练结果</span></h3>
+    <div id="accbody" style="font-size:12.5px;line-height:1.9">加载中…</div>
+  </div>
+
+  <footer>计算机视觉课程任务 · 双路特征融合跌倒检测 · 免训练规则模型 · 纯 CPU 推理</footer>
+</div>
+
+<div id="prog">
+  <div class="p1"><span id="pstage">处理中…</span><span id="ppct">0%</span></div>
+  <div class="track"><i id="pbar"></i></div>
+  <div class="p2" id="pmsg"></div>
+</div>
+<div class="dropmask" id="dropmask">松开鼠标，上传并自动识别</div>
+
+<script>
+const COLORS={"站立/行走":"var(--stand)","静止":"var(--still)","倾斜":"var(--tilt)","下坠":"var(--drop)","倒地":"var(--down)"};
+const $=id=>document.getElementById(id);
+const v=$("v"), vf=$("vf");
+
+let LIST=[], data=null, frames=[], dur=1, cur=-1, mode="feature", activeJob=null, pollTimer=null;
+
+/* ---------------- 视频库 ---------------- */
+async function loadList(autoSelect){
+  const r=await fetch("api/videos"); const j=await r.json();
+  LIST=j.videos||[];
+  const tabs=$("tabs"); tabs.innerHTML="";
+  if(!LIST.length){
+    data=null; frames=[]; dur=1; cur=-1;
+    v.removeAttribute("src"); v.removeAttribute("poster"); v.load();
+    vf.removeAttribute("src"); vf.removeAttribute("poster"); vf.load();
+    $("tl").querySelectorAll(".seg").forEach(e=>e.remove());
+    $("dur").textContent="-"; $("st").textContent="—"; $("cnt").textContent="0";
+    $("evlist").innerHTML=""; $("meta").textContent=""; $("badge").innerHTML="";
+    $("log").innerHTML=`<tr><td colspan="4"><div class="empty">还没有视频。<br>点右上角「＋ 添加视频」，或直接把视频文件拖进窗口，自动完成识别。</div></td></tr>`;
+    return;
+  }
+  LIST.forEach(f=>{
+    const b=document.createElement("button");
+    b.className="tab"+(f.id===cur?" on":""); b.dataset.id=f.id;
+    b.innerHTML=`${f.name} <span style="opacity:.65;font-weight:400">· ${f.fall_count}次</span>`+
+                (f.fall_count>0?'<span class="dot"></span>':'');
+    const x=document.createElement("span");
+    x.className="del"; x.textContent="×"; x.title="移除该视频及其生成文件";
+    x.onclick=e=>{e.stopPropagation();removeVideo(f.id);};
+    b.appendChild(x);
+    b.onclick=()=>select(f.id);
+    tabs.appendChild(b);
+  });
+  if(autoSelect && !LIST.some(f=>f.id===cur)) select(LIST[0].id);
+}
+
+async function select(id){
+  cur=id;
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.id===id));
+  const f=LIST.find(x=>x.id===id);
+  const r=await fetch(`output/demo/${encodeURIComponent(id)}.json`);
+  data=await r.json();
+  frames=data.trace||[]; dur=data.duration||1;
+  v.src=data.video; v.load(); v.currentTime=0;
+  v.poster=data.poster||"";
+  setFeatureSrc();
+  v.play().catch(()=>{});
+  $("dur").textContent=dur.toFixed(2)+"s";
+  $("meta").textContent=`${data.w}×${data.h} · ${data.fps}fps · ${data.frames}帧 · ${(data.meta&&data.meta.codec)||"h264"}`;
+  renderTimeline(); renderLog(); renderVerdict();
+}
+
+async function removeVideo(id){
+  if(!confirm(`移除「${id}」？\n将删除该视频及其生成的特征视频、数据文件（仅限 1202 文件夹内）。`)) return;
+  try{
+    await fetch("api/delete",{method:"POST",headers:{"Content-Type":"application/json"},
+                              body:JSON.stringify({name:id})});
+  }catch(e){}
+  if(cur===id) cur=-1;
+  await loadList(true);
+}
+
+function featureUrl(){
+  if(!data) return "";
+  return mode==="sidebyside" ? (data.sidebyside||"") : (data.feature||data.sidebyside||"");
+}
+
+function setFeatureSrc(){
+  const url=featureUrl();
+  const t=v.currentTime||0;
+  if(!url){ vf.removeAttribute("src"); vf.load(); return; }
+  vf.poster = mode==="feature" ? (data.feature_poster||"") : "";
+  vf.src=url; vf.load();
+  vf.currentTime=t;
+  vf.play().catch(()=>{});
+}
+
+/* ---------------- 双画面同步 ---------------- */
+function syncFeature(){
+  if(!vf.src) return;
+  if(Math.abs((vf.currentTime||0)-(v.currentTime||0))>0.10) vf.currentTime=v.currentTime;
+}
+v.addEventListener("play",()=>{ if(vf.src) vf.play().catch(()=>{}); });
+v.addEventListener("pause",()=>{ if(vf.src) vf.pause(); });
+v.addEventListener("seeking",syncFeature);
+v.addEventListener("timeupdate",syncFeature);
+v.addEventListener("ratechange",()=>{ if(vf.src) vf.playbackRate=v.playbackRate; });
+// 加载后先跳到 0.04s，逼出首帧画面，避免黑块
+v.addEventListener("loadedmetadata",()=>{ if(v.currentTime<0.02) v.currentTime=0.04; });
+vf.addEventListener("loadedmetadata",()=>{ syncFeature(); if(!v.paused) vf.play().catch(()=>{}); });
+
+document.querySelectorAll("#modes button").forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll("#modes button").forEach(x=>x.classList.remove("on"));
+    b.classList.add("on"); mode=b.dataset.m; setFeatureSrc();
+  };
+});
+
+/* ---------------- 时间轴 / 日志 ---------------- */
+function renderTimeline(){
+  const tl=$("tl"); tl.querySelectorAll(".seg").forEach(e=>e.remove());
+  (data.segments||[]).forEach(s=>{
+    const d=document.createElement("div"); d.className="seg";
+    d.style.left=(s.start/dur*100)+"%"; d.style.width=((s.end-s.start)/dur*100)+"%";
+    d.style.background=COLORS[s.label]||"#555";
+    d.textContent=(s.end-s.start)>0.45?s.label:"";
+    d.title=`${s.label} ${s.start.toFixed(2)}–${s.end.toFixed(2)}s`;
+    d.onclick=e=>{e.stopPropagation();seek((s.start+s.end)/2);};
+    tl.appendChild(d);
+  });
+  tl.onclick=e=>{const r=tl.getBoundingClientRect();seek((e.clientX-r.left)/r.width*dur);};
+}
+
+function renderLog(){
+  const tb=$("log"); tb.innerHTML="";
+  const rows=[];
+  (data.segments||[]).forEach(s=>rows.push({t:s.start,label:s.label,ev:false,
+      evi:`${s.label} 段 ${s.start.toFixed(2)}–${s.end.toFixed(2)}s`,route:"—"}));
+  (data.events||[]).forEach(e=>rows.push({t:e.t,label:"跌倒",ev:true,rej:false,
+      evi:`${e.detail}；${e.evidence}`+(e.gate_note?`；<span style="color:#7fd6a0">${e.gate_note}</span>`:""),route:e.route}));
+  (data.rejected||[]).forEach(e=>rows.push({t:e.t,label:"疑似倒地",ev:true,rej:true,
+      evi:`${e.detail}；${e.evidence}；<span style="color:#ffcf7a">能量门控否决（${e.gate_note||"无证据"}）</span>`,route:e.route}));
+  rows.sort((a,b)=>a.t-b.t).forEach(r=>{
+    const tr=document.createElement("tr"); if(r.ev) tr.className="ev";
+    if(r.rej) tr.style.opacity=".78";
+    tr.innerHTML=`<td class="t">${r.t.toFixed(2)} s</td>
+      <td>${r.rej?'<b style="color:#ffcf7a">疑似倒地</b>':(r.ev?'<b style="color:#ff8a8a">跌倒</b>':r.label)}</td>
+      <td style="color:#a9bcd6">${r.evi}</td>
+      <td><span class="tag">${r.route}</span></td>`;
+    tr.onclick=()=>seek(r.t+0.15);
+    tb.appendChild(tr);
+  });
+}
+
+function renderVerdict(){
+  $("cnt").textContent=data.fall_count;
+  const ev=data.events||[], rj=data.rejected||[];
+  const line=(e,rej)=>`<div style="margin-top:4px${rej?';opacity:.78':''}">${rej?'疑似倒地（能量门控否决）于':'跌倒发生于'} <span class="t">${e.t.toFixed(2)} s</span>　<span class="tag">${e.route}</span></div>`;
+  $("evlist").innerHTML=(ev.length||rj.length)
+    ? ev.map(e=>line(e,false)).join("")+rj.map(e=>line(e,true)).join("")
+    : "未检出跌倒";
+}
+
+function seek(t){ v.currentTime=Math.max(0,Math.min(dur-0.02,t)); if(vf.src) vf.currentTime=v.currentTime; tick(); }
+
+/* ---------------- 逐帧刷新 ---------------- */
+function frameAt(t){
+  let lo=0,hi=frames.length-1,ans=frames[0]||null;
+  while(lo<=hi){const m=(lo+hi)>>1; if(frames[m].t<=t+1e-6){ans=frames[m];lo=m+1;}else hi=m-1;}
+  return ans;
+}
+
+function tick(){
+  const t=v.currentTime||0;
+  const f=frameAt(t);
+  if(f){
+    $("tnow").textContent=t.toFixed(2);
+    $("ph").style.left=(t/dur*100)+"%";
+    $("st").textContent=f.state; $("st").style.color=COLORS[f.state]||"#fff";
+    const isFall=f.state==="倒地" && (data.events||[]).some(e=>Math.abs(e.t-f.t)<0.6);
+    $("badge").innerHTML=isFall?'<span class="fall-badge">⚠ 跌倒事件已触发</span>':'';
+    const set=(vid,bid,val,max,txt)=>{$(vid).textContent=txt;$(bid).style.width=Math.max(0,Math.min(100,val/max*100))+"%";};
+    set("vasp","basp",f.asp||0,3.0,f.asp!=null?f.asp.toFixed(2):"—");
+    set("vhip","bhip",f.hip||0,1.0,f.hip!=null?f.hip.toFixed(3):"—");
+    set("vang","bang",f.ang||0,90,f.ang!=null?f.ang.toFixed(1)+"°":"—");
+    set("ven","ben",f.energy||0,1.2,f.energy!=null?f.energy.toFixed(2):"—");
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ---------------- 上传与处理 ---------------- */
+$("upbtn").onclick=()=>$("file").click();
+$("file").onchange=e=>{ [...e.target.files].forEach(upload); e.target.value=""; };
+
+$("scanbtn").onclick=async()=>{
+  try{
+    const r=await fetch("api/scan",{method:"POST"}); const j=await r.json();
+    if(!j.queued){ showProg("没有新视频",1,"videos 文件夹里的视频都已识别"); setTimeout(hideProg,2200); return; }
+    activeJob=j.job; startPoll();
+    showProg("已加入队列",0.02,`${j.queued} 个视频等待识别：${j.names.join("、")}`);
+  }catch(e){ showProg("扫描失败",1,String(e)); setTimeout(hideProg,3000); }
+};
+
+async function upload(file){
+  if(!file) return;
+  showProg("上传中…", 0, file.name);
+  try{
+    const r=await fetch("api/upload",{
+      method:"POST",
+      headers:{"X-Filename":encodeURIComponent(file.name)},
+      body:file
+    });
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
+    activeJob=j.job;
+    showProg("已上传，等待处理…",0.02,`${fmtSize(j.size)} · ${j.seconds}s · ${j.name}`);
+    startPoll();
+  }catch(err){
+    showProg("上传失败",1,String(err.message||err));
+    setTimeout(hideProg,4000);
+  }
+}
+
+function startPoll(){ if(!pollTimer) pollTimer=setInterval(poll,900); }
+
+async function poll(){
+  if(!activeJob){ stopPoll(); return; }
+  try{
+    const r=await fetch("api/job?id="+activeJob); const j=await r.json();
+    if(j.state==="queued"){ showProg("排队中…",j.progress||0,j.name); return; }
+    if(j.state==="running"){ showProg(j.stage||"处理中",j.progress||0,j.name); return; }
+    if(j.state==="done"){
+      const m=j.meta||{};
+      showProg("识别完成",1,`${j.name} · 检出 ${m.fall_count} 次跌倒 · ${m.elapsed}s`);
+      activeJob=null; stopPoll();
+      await loadList(false); await select(j.name);
+      setTimeout(hideProg,2600);
+      return;
+    }
+    if(j.state==="error"){
+      showProg("处理失败",1,j.error||"未知错误");
+      activeJob=null; stopPoll(); setTimeout(hideProg,6000);
+    }
+  }catch(e){ /* 服务重启时静默 */ }
+}
+
+function stopPoll(){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } }
+
+function showProg(stage,frac,msg){
+  $("prog").style.display="block";
+  $("pstage").textContent=stage;
+  $("ppct").textContent=Math.round(frac*100)+"%";
+  $("pbar").style.width=Math.min(100,frac*100)+"%";
+  $("pmsg").textContent=msg||"";
+}
+function hideProg(){ $("prog").style.display="none"; }
+function fmtSize(n){ return n>1048576 ? (n/1048576).toFixed(1)+" MB" : Math.round(n/1024)+" KB"; }
+
+/* 拖拽上传 */
+let dragDepth=0;
+window.addEventListener("dragenter",e=>{e.preventDefault();dragDepth++;$("dropmask").classList.add("on");});
+window.addEventListener("dragover",e=>e.preventDefault());
+window.addEventListener("dragleave",e=>{dragDepth=Math.max(0,dragDepth-1); if(!dragDepth)$("dropmask").classList.remove("on");});
+window.addEventListener("drop",e=>{
+  e.preventDefault(); dragDepth=0; $("dropmask").classList.remove("on");
+  [...(e.dataTransfer.files||[])].filter(f=>f.type.startsWith("video/")||/\.(mp4|avi|mov|mkv|webm|m4v|flv)$/i.test(f.name))
+    .forEach(upload);
+});
+
+/* 验收数据面板：只读展示 acceptance/ 下的真实产物 */
+$("accbtn").addEventListener("click", async()=>{
+  const card=$("acccard"); const on=card.style.display!=="none";
+  card.style.display = on ? "none" : "block";
+  if(on || card.dataset.loaded) return;
+  card.dataset.loaded="1";
+  const box=$("accbody");
+  try{
+    const r=await fetch("api/acceptance"); const d=await r.json();
+    if(!d.ready){ box.innerHTML=`<div style="color:#ffb4a2">${d.hint||"验收数据未生成"}</div>`; return; }
+    const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+    const pct=v=> (v*100).toFixed(1)+"%";
+    let h="";
+    h+=`<div style="color:#8fa8c8;margin-bottom:8px">数据集：${esc(d.dataset)}　|　生成时间：${esc(d.generated_at)}　|　共 ${d.videos.length} 段 / ${d.frames_total} 帧</div>`;
+    h+=`<div style="margin-bottom:10px"><a href="${d.files.xlsx}" download>⤓ 下载 Excel（8 个工作表）</a>　
+        <a href="${d.files.frames}" download>⤓ 逐帧特征 CSV</a>　
+        <a href="${d.files.summary}" download>⤓ 视频汇总 CSV</a></div>`;
+    h+=`<div style="font-weight:600;margin:10px 0 4px">一、视频清单（标签来自官方逐帧 CSV）</div>`;
+    h+=`<table><thead><tr><th>编号</th><th>序列</th><th>类别</th><th>折</th><th>帧数</th><th>时长</th><th>姿态率</th><th>正常/跌倒/躺下 帧</th></tr></thead><tbody>`;
+    for(const v of d.videos){
+      h+=`<tr><td>${esc(v.video_id)}</td><td>${esc(v.seq)}</td><td>${esc(v.class)}</td><td>${esc(v.fold)}</td>
+          <td>${esc(v.frames)}</td><td>${esc(v.duration_s)}s</td><td>${pct(v.pose_rate)}</td>
+          <td>${esc(v.n_class_normal)} / ${esc(v.n_class_fall)} / ${esc(v.n_class_lying)}</td></tr>`;
+    }
+    h+=`</tbody></table>`;
+    h+=`<div style="font-weight:600;margin:14px 0 4px">二、模型训练结果（按视频分组 5 折，阈值固定 0.5）</div>`;
+    h+=`<table><thead><tr><th>模型</th><th>窗口</th><th>Macro-F1</th><th>95% CI</th><th>准确率</th><th>跌倒召回</th><th>躺下→跌倒</th><th>参数</th><th>单窗推理</th></tr></thead><tbody>`;
+    for(const m of d.models){
+      h+=`<tr><td>${esc(m.name)}</td><td>${m.windows}</td><td>${m.macro_f1.toFixed(4)}</td>
+          <td>${m.ci[0].toFixed(3)} ~ ${m.ci[1].toFixed(3)}</td><td>${pct(m.acc)}</td>
+          <td>${pct(m.fall_recall)}</td><td>${pct(m.lying_as_fall)}</td><td>${m.params}</td><td>${m.ms} ms</td></tr>`;
+    }
+    h+=`</tbody></table>`;
+    if(d.rule&&d.rule.length){
+      h+=`<div style="font-weight:600;margin:14px 0 4px">三、规则系统在同一 10 段上的事件数（对照）</div>`;
+      h+=`<table><thead><tr><th>编号</th><th>序列</th><th>类别</th><th>事件数</th></tr></thead><tbody>`;
+      for(const x of d.rule){ h+=`<tr><td>${esc(x.video_id)}</td><td>${esc(x.seq)}</td><td>${esc(x.class)}</td><td>${x.n_events}</td></tr>`; }
+      h+=`</tbody></table>`;
+    }
+    if(d.frames_head&&d.frames_head.length){
+      const cols=["video_id","seq","frame_idx","t_sec","label_class3","aspect_pose","hip_y","torso_angle_deg","energy","fg_area_frac","vis_mean","n_valid"];
+      h+=`<div style="font-weight:600;margin:14px 0 4px">四、逐帧指标预览（前 ${d.frames_head.length} 行，完整数据见 Excel / CSV）</div>`;
+      h+=`<table><thead><tr>${cols.map(c=>`<th>${esc(d.frame_cols_zh[c]||c)}</th>`).join("")}</tr></thead><tbody>`;
+      for(const r of d.frames_head){ h+=`<tr>${cols.map(c=>`<td>${esc(r[c])}</td>`).join("")}</tr>`; }
+      h+=`</tbody></table>`;
+    }
+    h+=`<div style="color:#7f95b3;margin-top:10px;font-size:11.5px">选择标准：${esc(d.selection_rule)}　|　标签来源：${esc(d.label_source)}</div>`;
+    box.innerHTML=h;
+  }catch(e){ box.innerHTML=`<div style="color:#ffb4a2">加载失败：${e}</div>`; }
+});
+
+/* 启动 */
+(async()=>{
+  await loadList(true);
+  if(!LIST.length){ $("st").textContent="—"; }
+  tick();
+  // 有历史任务未完成时自动续接
+  try{
+    const r=await fetch("api/jobs"); const j=await r.json();
+    const act=(j.jobs||[]).find(x=>x.state==="running"||x.state==="queued");
+    if(act){ activeJob=act.id; startPoll(); }
+  }catch(e){}
+})();
+</script>
+</body>
+</html>

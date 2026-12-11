@@ -1,0 +1,10 @@
+# 跌倒检测演示台 —— 运行依赖
+# 安装: pip install -r requirements.txt
+# 已验证组合: Python 3.12.14 + mediapipe 0.10.21 + opencv 4.11.0 + numpy 1.26.4
+#             + pillow 12.3.0 + matplotlib 3.11.2
+
+mediapipe>=0.10.9,<0.11
+opencv-python>=4.8,<5
+numpy>=1.24,<2.0
+pillow>=10.0
+matplotlib>=3.7
