@@ -106,18 +106,57 @@ python -m dl.train --cv nested --model tcn --seqs acceptance/seqs_accept10.txt  
 启动脚本按「项目内 `.venv` → 环境变量 `FALL_PYTHON` → 项目根目录 `.python_path` → PATH 中的 `python` → `py -3`」的顺序找解释器。
 若你的解释器不在 PATH 且不在项目内，可设 `FALL_PYTHON`，或在项目根目录建一个 `.python_path`（单行写解释器完整路径，已被 `.gitignore` 忽略，不会入库）。
 
-演示台有六个页签：**首页 / 视频检测 / 特征分析 / 数据与 Excel / 模型实验 / 系统说明**。
+演示台是一套**六页监控仪表盘**（左侧导航 + 顶栏 + 主内容区）：
+**系统总览 / 视频检测 / 数据集管理 / 模型中心 / 实验分析 / 系统设置**。
 把视频拖进页面即自动处理；在「视频检测」页右侧把「检测算法」切到 **MLP** 或 **TCN**，
 三分类概率、窗口信息、单窗耗时与报警事件都来自真实前向计算（不是贴历史结果）。
 
-也可用 URL 直接进某页/某模式/某视频，演示时省去点击：
+界面基于 Tabler 1.0.0（Bootstrap 5 体系，MIT）本地化静态资源，**演示时不依赖任何外网 CDN**；
+组件层为自建的 `fx-` 前缀设计系统，原生 HTML/CSS/JS，无构建步骤、无前端框架。
+
+| 页面 | 内容 |
+|---|---|
+| 系统总览 | 运行状态、累计处理视频、规则系统检出事件、当前模型、平均处理帧率、单窗耗时；最近视频/作业/事件、模型摘要、运行环境 |
+| 视频检测 | 左侧监控画面 + 动作时间轴 + 骨骼特征视图（65%），右侧算法切换、三分类概率、实时指标、事件列表、视频库（35%）；下方四条第帧指标曲线（带游标与悬停读数）、概率曲线、事件日志 |
+| 数据集管理 | 10 段验收视频清单（可筛选）、1841 行逐帧指标的**服务端分页表**（50 行/页、表头固定、横向滚动）、Excel/CSV 下载 |
+| 模型中心 | MLP / TCN / ST-GCN 的结构、输入维度、参数量、权重状态、单窗耗时；ST-GCN 明确标注「实验性 · 未部署」 |
+| 实验分析 | Macro-F1 条形对比（含 95% CI）、混淆矩阵、事件级指标、11 条实验档案 |
+| 系统设置 | Python / 平台 / 线程、依赖版本、9 项依赖检查、路径存在性、规则参数（只读） |
+
+也可用 URL 直接进某页，演示时省去点击：
 
 ```
-http://127.0.0.1:8765/demo.html#detect,tcn,2     # 视频检测页 + TCN + 第 2 段视频
-http://127.0.0.1:8765/demo.html#exp              # 模型实验页
+http://127.0.0.1:8765/demo.html#detect     # 视频检测工作台
+http://127.0.0.1:8765/demo.html#experiments  # 实验分析
+http://127.0.0.1:8765/demo.html#settings     # 系统设置（依赖自检）
 ```
 
-### 4. 只跑命令行
+### 4. 界面一览
+
+> 以下截图均由脚本在真实服务上渲染（Edge headless，1440 宽窗口），不是设计稿。
+
+| 系统总览 | 视频检测工作台 |
+|---|---|
+| ![总览](docs/screenshots/01_overview.png) | ![检测](docs/screenshots/02_detect.png) |
+| **数据集管理** | **模型中心** |
+| ![数据集](docs/screenshots/03_dataset.png) | ![模型](docs/screenshots/04_models.png) |
+| **实验分析** | **系统设置** |
+| ![实验](docs/screenshots/05_experiments.png) | ![设置](docs/screenshots/06_settings.png) |
+
+TCN 模式下的真实推理概率（`#detect,tcn,2`）：
+
+![TCN 概率曲线](docs/screenshots/07_detect_tcn.png)
+
+**设计约束**（都写进了 `tests/test_frontend.py`，不是口头承诺）：
+
+- 浅色主界面 + 深色监控区；状态色固定为 正常绿 / 需关注黄 / 疑似跌倒橙 / 已确认跌倒红
+- 组件类名统一 `fx-` 前缀，不覆写 Tabler / Bootstrap 原生类；颜色、间距、字号全部走 CSS 变量
+- 图标为内联 SVG（Tabler Icons，MIT），**不用 Emoji 或符号充当功能图标**
+- 前端零外链：Tabler CSS 与许可证已放进 `assets/vendor/tabler/`，断网也能正常演示
+- 图表为自绘 SVG（无 ECharts 依赖）：坐标轴带单位与刻度、阈值虚线、事件竖线、
+  时间游标跟随播放、悬停显示该时刻数值
+
+### 5. 只跑命令行
 
 ```bash
 # 完整管线：归一化 → 双路检测 → 能量门控 → 时间轴 → 分屏视频 → 海报
@@ -132,11 +171,12 @@ python fall_detect.py videos/1.mp4
 # 单模型在视频/缓存序列上推理
 python -m dl.predict --run acceptance/models_nested/tcn --video videos/2.mp4
 
-# 测试：规则 17 项 + 数据层 28 项 + 验收 22 项 + 推理链路 12 组
+# 测试：规则 16 项 + 数据层 29 项 + 验收 21 项 + 推理链路 44 项 + 前端 66 项
 python tests/test_regression.py
 python tests/test_dl.py
 python tests/test_acceptance.py
 python tests/test_inference.py
+python tests/test_frontend.py
 ```
 
 结果统一落在 `output/`，`results.json` 是汇总，`output/demo/*.json` 是逐帧轨迹与分段
@@ -150,7 +190,15 @@ python tests/test_inference.py
 ```
 .
 ├── app.py                # 本地演示服务（ThreadingHTTPServer + 任务队列，Range/拖拽上传，三种模式）
-├── demo.html             # 演示台前端（单文件，无构建依赖；六个页签）
+├── demo.html             # 六页仪表盘骨架（原生 HTML，无构建步骤）
+├── assets/
+│   ├── css/app.css       # fx- 前缀设计系统（色彩/字号/间距/组件）
+│   ├── js/core.js        # 状态、HTTP、提示、路由、侧边栏
+│   ├── js/charts.js      # 轻量 SVG 图表（坐标轴/阈值/事件/游标/悬停）
+│   ├── js/detect.js      # 视频检测工作台（上传/同步/时间轴/三模式）
+│   ├── js/pages.js       # 总览 / 数据集 / 模型 / 实验 / 设置
+│   ├── js/boot.js        # 启动序列与深链接
+│   └── vendor/tabler/    # Tabler 1.0.0 CSS + MIT LICENSE（本地化）
 ├── fall_detect.py        # 核心算法：A/B 双路 + B2 兜底 + 融合 + 能量门控；detect() 是唯一判定入口
 ├── demo_export.py        # 逐帧动作标签、分段、事件时间对齐、门控证据导出
 ├── make_sidebyside.py    # 分屏合成、骨架/前景框/热力图/标尺渲染
@@ -511,20 +559,29 @@ start_demo.bat          # Windows 双击；macOS/Linux: ./start_demo.sh
 # 浏览器打开 http://127.0.0.1:8765/demo.html
 ```
 
-六个页签按顺序讲：
+六个页面按顺序讲：
 
-1. **首页** — 推理状态、当前模型、输入视频、已检测事件数、输入 FPS、单窗耗时；
-   下方是五级判定链速查与模型加载状态（已加载 / 缺失 / 配置不匹配一目了然）
-2. **视频检测** — 左侧监控画面 + 时间轴 + 骨骼特征视图；右侧「检测算法」切 Rule / MLP / TCN，
-   切到深度模型后显示 Normal / Fall / Intentional Lying 三分类概率、窗口数、阈值、
-   姿态检出率与单窗耗时，实时状态大字变成**该窗口的模型预测类别**
-3. **特征分析** — 六条逐帧曲线（宽高比 / 髋高 / 躯干角 / 运动能量 / 中心 y / 速度）+ 跌倒概率曲线
-4. **数据与 Excel** — 10 段清单、模型结果、逐帧预览，一键下载 Excel 与 CSV
-5. **模型实验** — MLP / TCN / ST-GCN 的 F1、CI、召回、混淆矩阵、参数量、推理耗时，
-   **nested 与 outer 两种口径分开标注**
-6. **系统说明** — 技术架构、判定流程、模型原理、数据来源、已知局限
+1. **系统总览** — 系统状态、累计处理视频、规则系统检出事件、当前模型、平均处理帧率、单窗耗时；
+   下方是最近处理的视频（带封面）、最近检测记录、最近跌倒事件（点击直接跳到该时刻）、
+   模型性能摘要与运行环境（Python / 依赖 / 路径）
+2. **视频检测** — 左侧监控画面 + 动作时间轴（点击跳转、事件标记）+ 骨骼特征视图；
+   右侧「检测算法」切 Rule / MLP / TCN，切到深度模型后显示 Normal / Fall / Intentional Lying
+   三分类概率、窗口数、阈值、姿态检出率与单窗耗时，实时状态大字变成**该窗口的模型预测类别**；
+   再往下是四条逐帧曲线（宽高比 / 髋高 / 躯干角 / 运动能量，带游标与悬停读数）、
+   三分类概率曲线（含报警区间）、可点击定位的事件日志
+3. **数据集管理** — 10 段验收视频（可按序列名搜索、按类别筛选）+ 1841 行逐帧指标分页表
+   （50 行/页、表头固定、横向滚动）+ Excel / 逐帧 CSV / 汇总 CSV 下载
+4. **模型中心** — MLP / TCN / ST-GCN 的结构、输入维度、参数量、权重状态、单窗耗时；
+   **ST-GCN 明确标注「实验性 · 未部署」**，并写出它差在哪里
+5. **实验分析** — Macro-F1 条形对比（含 95% CI）、混淆矩阵、事件级指标、11 条实验档案，
+   **nested 与 outer 两种口径分开标注**，可切换「验收子集 / URFD 全量」
+6. **系统设置** — Python / 平台 / 线程、7 个依赖版本、9 项依赖自检、8 个路径存在性、
+   规则参数（只读，取值实时读 `fall_detect.CFG`）
 
-演示时可直接用 URL 跳到指定页与模式：`#detect,tcn,2`、`#exp`、`#data`。
+演示时可直接用 URL 跳到指定页与模式：`#detect,tcn,2`（检测页 + TCN + 第 2 段视频）、
+`#experiments`、`#dataset`。
+
+界面截图见 `docs/screenshots/`（1920/1440/1366/1280 四档分辨率实测，见下节）。
 
 ### 复现命令
 
@@ -538,8 +595,9 @@ $P -m dl.train --cv nested --model tcn --win 1.0 --stride 0.25 --epochs 80 --pat
 $P -m dl.build_acceptance_xlsx                               # 生成 Excel
 $P -m dl.build_feature_schema                                # 生成 feature_schema.json
 $P -m dl.build_experiments_archive                           # 汇总实验指标
-$P tests/test_regression.py && $P tests/test_dl.py           # 17 + 28 项
-$P tests/test_acceptance.py && $P tests/test_inference.py    # 22 项 + 推理链路 12 组
+$P tests/test_regression.py && $P tests/test_dl.py           # 16 + 29 项
+$P tests/test_acceptance.py && $P tests/test_inference.py    # 21 项 + 端到端 44 项
+$P tests/test_frontend.py                                     # 66 项（UI 契约）
 ```
 
 > `--cv outer` 仍保留，用于复现历史结果；新实验一律用 `--cv nested`（默认值）。
@@ -557,6 +615,8 @@ $P tests/test_acceptance.py && $P tests/test_inference.py    # 22 项 + 推理�
 | 低帧率 | 1.mp4 降采样至 15fps | A/B 均漏（asp 仅到 1.24），由 **B2 兜底**补报 2.07s |
 | 时刻稳定性 | 上述所有变体 | 抖动 +0.05 ~ +0.13s（帧网格量化导致，`t = 帧号 / fps`） |
 | 公开数据集 | URFD 70 段全量 | 检出 29/30 = 96.7%，ADL 误报 16/40 = 40.0% |
+| 界面分辨率 | 1920×1080 / 1440×900 / 1366×768 / 1280×720 / 900 窄窗 | 均无横向溢出；≤1023px 侧边栏收为抽屉，检测页转单列 |
+| 前端契约 | 86 个 DOM id 引用 / 14 条接口路由 / 66 项断言 | 全部通过（`tests/test_frontend.py`） |
 
 ---
 

@@ -264,6 +264,176 @@ def acceptance_payload():
     return payload
 
 
+SYS_START = time.time()
+
+# 规则系统参数的中文说明（只做展示，取值一律读 fall_detect.CFG，不在前端写死）
+_PARAM_DOC = [
+    ("asp_tall", "A 路宽高比 < 该值视为高瘦（站立/行走）"),
+    ("asp_wide", "A 路宽高比 > 该值视为矮胖（横躺）"),
+    ("lie_frames", "矮胖形态需连续持续的帧数"),
+    ("hip_rise", "髋部 y 相对上升阈值（下坠证据）"),
+    ("b_wide", "B 路前景框宽高比越界阈值"),
+    ("b_wide_frames", "B 路矮胖持续帧数"),
+    ("b_cy_rise", "B 路质心下坠阈值（占画面高比例）"),
+    ("b_soft", "边缘兜底：明显变横但未达阈值的宽高比"),
+    ("b_hold_sec", "边缘证据需持续的秒数"),
+    ("e_gate", "是否启用帧差能量门控"),
+    ("e_ratio", "能量峰值比阈值（事件前 1s 峰值 / 前 2~3s 基线中位数）"),
+    ("e_drop", "前景质心下沉阈值（占画面高比例）"),
+    ("e_mode", "门控组合方式：or / and / ratio / drop"),
+]
+
+
+def _pkg_version(dist, module=None):
+    """读依赖版本；优先走包元数据，取不到再退到模块 __version__。"""
+    try:
+        from importlib import metadata
+        return metadata.version(dist)
+    except Exception:
+        pass
+    if module:
+        try:
+            import importlib
+            m = importlib.import_module(module)
+            return getattr(m, "__version__", None)
+        except Exception:
+            return None
+    return None
+
+
+def system_payload():
+    """运行环境与依赖的只读快照（页面 F 用）。
+
+    不返回个人绝对路径：BASE 内的路径一律给相对路径，BASE 外的外部数据集只报
+    「是否已配置」，避免把本机目录结构带进前端或截图。
+    """
+    import platform
+    import fall_detect as FD
+    from dl import config as DLC
+
+    def rel(full):
+        try:
+            common = os.path.commonpath([os.path.abspath(full), BASE])
+        except ValueError:
+            return None
+        if common != BASE:
+            return None
+        r = os.path.relpath(full, BASE).replace("\\", "/")
+        return "." if r == "." else r
+
+    def path_item(key, label, full):
+        r = rel(full)
+        if r is None:
+            return {"key": key, "label": label, "path": "（外部路径已隐藏）",
+                    "exists": os.path.exists(full)}
+        return {"key": key, "label": label, "path": r, "exists": os.path.exists(full)}
+
+    weights_dir = os.path.join(ACC_DIR, "models_nested")
+    if not os.path.isdir(weights_dir):
+        weights_dir = os.path.join(ACC_DIR, "models")
+
+    paths = [
+        path_item("base", "包根目录", BASE),
+        path_item("videos", "视频目录", VIDEOS),
+        path_item("output", "输出目录", OUTPUT),
+        path_item("demo", "演示 JSON", DEMODIR),
+        path_item("acceptance", "验收产物", ACC_DIR),
+        path_item("weights", "模型权重", weights_dir),
+        path_item("schema", "特征规范", os.path.join(BASE, "feature_schema.json")),
+        path_item("folds", "折划分", os.path.join(DLC.PKG, "data", "folds.csv")),
+    ]
+
+    checks = []
+
+    def add_check(name, ok, detail):
+        checks.append({"name": name, "ok": bool(ok), "detail": detail})
+
+    try:
+        import cv2
+        add_check("OpenCV 视频解码", True, "cv2 " + str(cv2.__version__))
+    except Exception as e:
+        add_check("OpenCV 视频解码", False, "%s: %s" % (type(e).__name__, e))
+
+    try:
+        import mediapipe as mp  # noqa: F401
+        add_check("MediaPipe Pose", True, "mediapipe " + str(getattr(mp, "__version__", "?")))
+    except Exception as e:
+        add_check("MediaPipe Pose", False, "%s: %s" % (type(e).__name__, e))
+
+    try:
+        import torch
+        add_check("PyTorch CPU 前向", True,
+                  "torch %s · 线程 %d" % (getattr(torch, "__version__", "?"),
+                                         torch.get_num_threads()))
+    except Exception as e:
+        add_check("PyTorch CPU 前向", False, "%s: %s" % (type(e).__name__, e))
+
+    for m, label in (("mlp", "MLP 权重"), ("tcn", "TCN 权重")):
+        st = REG.REGISTRY.check(m)
+        add_check(label, st["available"], st["reason"])
+
+    add_check("验收逐帧 CSV",
+              os.path.isfile(os.path.join(ACC_DIR, "frames_acceptance.csv")),
+              "acceptance/frames_acceptance.csv")
+    add_check("实验档案",
+              os.path.isfile(os.path.join(ACC_DIR, "experiments_archive.json")),
+              "acceptance/experiments_archive.json")
+    add_check("特征规范",
+              os.path.isfile(os.path.join(BASE, "feature_schema.json")),
+              "feature_schema.json")
+
+    ds_ok = os.path.isdir(DLC.URFD)
+    ds_inside = rel(DLC.URFD) is not None
+    add_check("URFD 数据目录", ds_ok,
+              ("包内 data/urfd" if ds_inside else "外部路径（已隐藏）") if ds_ok
+              else "未找到，训练/评测不可用")
+
+    pkgs = []
+    for dist, mod, label in (
+        ("opencv-python", "cv2", "opencv-python"),
+        ("mediapipe", "mediapipe", "mediapipe"),
+        ("torch", "torch", "torch"),
+        ("numpy", "numpy", "numpy"),
+        ("openpyxl", "openpyxl", "openpyxl"),
+        ("scikit-learn", "sklearn", "scikit-learn"),
+        ("pillow", "PIL", "pillow"),
+    ):
+        v = _pkg_version(dist, mod)
+        if v:
+            pkgs.append({"name": label, "version": v})
+
+    threads = "—"
+    device = "CPU"
+    try:
+        import torch
+        threads = str(torch.get_num_threads())
+        device = "CPU（torch.device('cpu')）"
+    except Exception:
+        pass
+
+    params = []
+    for k, desc in _PARAM_DOC:
+        if k in FD.CFG:
+            params.append({"name": k, "value": str(FD.CFG[k]), "desc": desc})
+
+    return {
+        "ok": True,
+        "server": "FallDemo/2.0",
+        "python": platform.python_version(),
+        "platform": "%s %s" % (platform.system(), platform.release()),
+        "machine": platform.machine(),
+        "cpu_count": threads if threads != "—" else os.cpu_count(),
+        "device": device,
+        "pid": os.getpid(),
+        "started_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(SYS_START)),
+        "uptime_s": round(time.time() - SYS_START, 1),
+        "packages": pkgs,
+        "paths": paths,
+        "checks": checks,
+        "params": params,
+    }
+
+
 def list_videos():
     items = []
     if not os.path.isdir(DEMODIR):
@@ -377,6 +547,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(JOBS[jid])
         if path == "/api/acceptance":
             return self.send_json(acceptance_payload())
+        if path == "/api/system":
+            return self.send_json(system_payload())
         if path == "/api/models":
             return self.send_json({"models": REG.REGISTRY.status(),
                                    "modes": ["rule", "mlp", "tcn"],

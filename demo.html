@@ -1,1107 +1,740 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<title>跌倒检测演示台 · 双路特征融合</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1420'/%3E%3Ccircle cx='16' cy='9' r='3.4' fill='%234c9aff'/%3E%3Cpath d='M16 13v7M16 15l-6 3M16 15l6 3M16 20l-4 8M16 20l5 8' stroke='%234c9aff' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
-<style>
-  :root{
-    --bg:#0e1420; --panel:#161f2e; --panel2:#1d2941; --line:#2a3a55;
-    --txt:#e8eef8; --dim:#8fa3c0; --accent:#4c9aff;
-    --stand:#38c172; --still:#6b7c93; --tilt:#f2c94c; --drop:#f2994a; --down:#eb5757;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2a44 0%,var(--bg) 60%);
-       color:var(--txt);font-family:"Microsoft YaHei","Segoe UI",system-ui,sans-serif;}
-  .wrap{max-width:1280px;margin:0 auto;padding:20px 24px 40px}
-  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
-  h1{font-size:20px;margin:0;letter-spacing:1px}
-  h1 span{color:var(--accent)}
-  .sub{color:var(--dim);font-size:12.5px}
-  .tabs{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .tab{padding:8px 15px;border-radius:8px;border:1px solid var(--line);background:var(--panel);
-       color:var(--dim);cursor:pointer;font-size:13px;transition:.18s;white-space:nowrap}
-  .tab:hover{border-color:var(--accent);color:var(--txt)}
-  .tab.on{background:var(--accent);border-color:var(--accent);color:#08111f;font-weight:700}
-  .tab .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--down);
-            margin-left:6px;vertical-align:2px}
-  .tab .del{margin-left:8px;opacity:.38;font-size:15px;line-height:1}
-  .tab .del:hover{opacity:1;color:#ff9b9b}
-  .upbtn{padding:8px 14px;border-radius:8px;border:1px dashed #3d5a83;background:#132033;
-         color:#9fd0ff;cursor:pointer;font-size:13px;transition:.18s}
-  .upbtn:hover{border-color:var(--accent);background:#182b45}
-  .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:18px;align-items:start}
-  .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-  .card h3{margin:0 0 10px;font-size:13px;color:var(--dim);font-weight:600;letter-spacing:.5px}
-  video{width:100%;border-radius:10px;background:#000;display:block}
-  .vf-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
-  .vf-head h3{margin:0}
-  .vf-head .hint{font-size:11.5px;color:#63799a}
-  .segbtns{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .segbtns button{background:#132033;border:0;color:var(--dim);font-size:12px;padding:6px 12px;cursor:pointer}
-  .segbtns button.on{background:var(--accent);color:#08111f;font-weight:700}
-  .state-row{display:flex;align-items:baseline;gap:10px;margin:2px 0 14px}
-  .state{font-size:34px;font-weight:800;letter-spacing:2px}
-  .clock{font-family:Consolas,monospace;font-size:15px;color:var(--dim)}
-  .fall-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;
-              background:rgba(235,87,87,.16);color:#ff9b9b;border:1px solid rgba(235,87,87,.5)}
-  .feat{margin:10px 0}
-  .feat .lab{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:4px}
-  .bar{height:8px;border-radius:6px;background:#0d1626;overflow:hidden;border:1px solid #22304a}
-  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f6bd8,#4c9aff);transition:width .12s linear}
-  .verdict{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;font-size:13px;color:var(--dim)}
-  .verdict b{color:#ff8a8a;font-size:20px}
-  .timeline{position:relative;height:44px;margin:6px 0 2px;border-radius:8px;overflow:hidden;
-            background:#0d1626;border:1px solid #22304a;cursor:pointer}
-  .seg{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;
-       font-size:11px;color:#0b1220;font-weight:700;overflow:hidden;white-space:nowrap}
-  .playhead{position:absolute;top:0;bottom:0;width:3px;background:#fff;pointer-events:none;z-index:9;
-            border-radius:2px;box-shadow:0 0 0 1px rgba(4,8,16,.65),0 0 10px rgba(255,255,255,.85)}
-  .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-family:Consolas,monospace}
-  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
-  th{color:var(--dim);font-weight:600;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
-  td{padding:7px 8px;border-bottom:1px solid #1d2739}
-  tr.ev{cursor:pointer}
-  tr.ev:hover td{background:#1a2740}
-  .t{font-family:Consolas,monospace;color:#9fd0ff}
-  .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;background:#22304a;color:#9fb4d4}
-  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);margin-top:8px}
-  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-  footer{margin-top:22px;color:#5d6f8a;font-size:11.5px;text-align:center}
-  /* 页面导航 */
-  .nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-  .nav button{padding:7px 14px;border-radius:8px;border:1px solid transparent;background:transparent;
-              color:var(--dim);cursor:pointer;font-size:13px}
-  .nav button:hover{color:var(--txt);background:#16203380}
-  .nav button.on{color:#08111f;background:var(--accent);font-weight:700}
-  .page{display:none}
-  .page.on{display:block}
-  /* 模型选择与三分类概率 */
-  .modesel{display:flex;gap:6px;margin-bottom:10px}
-  .modesel button{flex:1;padding:8px 6px;border-radius:8px;border:1px solid var(--line);
-                  background:#132033;color:var(--dim);font-size:12.5px;cursor:pointer}
-  .modesel button:hover{border-color:var(--accent);color:var(--txt)}
-  .modesel button.on{background:var(--accent);border-color:var(--accent);color:#08111f;font-weight:700}
-  .modesel button:disabled{opacity:.4;cursor:not-allowed}
-  .mstat{font-size:11.5px;color:#7f95b3;line-height:1.6;margin-bottom:8px}
-  .mstat b{color:#9fd0ff}
-  .prow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px}
-  .prow>span{width:62px;color:var(--dim);flex:none}
-  .pbar{flex:1;height:9px;border-radius:6px;background:#0d1626;border:1px solid #22304a;overflow:hidden}
-  .pbar i{display:block;height:100%;width:0;transition:width .12s linear}
-  #pn{background:linear-gradient(90deg,#2f8f5b,#38c172)}
-  #pl{background:linear-gradient(90deg,#b58a2f,#f2c94c)}
-  #pf{background:linear-gradient(90deg,#b83b3b,#eb5757)}
-  .prow b{width:52px;text-align:right;font-family:Consolas,monospace;color:#cfe0f7;flex:none}
-  .mt{font-size:11px;color:#63799a;font-family:Consolas,monospace;margin-top:8px;line-height:1.7}
-  .warnbox{margin-top:8px;padding:7px 9px;border-radius:8px;font-size:11.5px;line-height:1.6;
-           background:rgba(242,153,74,.12);border:1px solid rgba(242,153,74,.45);color:#ffcf7a}
-  /* 首页统计 */
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
-  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-  .kpi .k{font-size:11.5px;color:var(--dim)}
-  .kpi .v{font-size:22px;font-weight:800;margin-top:4px;font-family:Consolas,monospace;color:#cfe0f7}
-  .kpi .u{font-size:11px;color:#63799a;margin-left:4px;font-weight:400}
-  /* 特征曲线 */
-  canvas{width:100%;display:block;background:#0b1220;border:1px solid #22304a;border-radius:10px}
-  .chgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-  @media (max-width:900px){.chgrid{grid-template-columns:1fr}}
-  .chg{position:relative}
-  .chg h4{margin:0 0 6px;font-size:12px;color:var(--dim);font-weight:600}
-  .chg .lg{position:absolute;right:10px;top:0;font-size:11px;color:#63799a;font-family:Consolas,monospace}
-  /* 说明块 */
-  .doc{font-size:13px;line-height:1.95;color:#b9cae0}
-  .doc h3{color:var(--txt);font-size:14px;margin:18px 0 8px}
-  .doc h3:first-child{margin-top:0}
-  .doc code{background:#0d1626;border:1px solid #22304a;border-radius:4px;padding:1px 5px;
-            font-family:Consolas,monospace;font-size:12px;color:#9fd0ff}
-  .doc ul{margin:6px 0 6px 18px;padding:0}
-  .doc li{margin:4px 0}
-  .doc table{font-size:12.5px}
-  .yes{color:#7fd6a0;font-weight:600}
-  .no{color:#ff9b9b}
-  /* 处理进度 */
-  #prog{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:60;min-width:340px;
-        background:#131d2e;border:1px solid #2c4160;border-radius:12px;padding:12px 16px;
-        box-shadow:0 12px 40px rgba(0,0,0,.55);display:none}
-  #prog .p1{display:flex;justify-content:space-between;font-size:12.5px;color:#cfe0f7;margin-bottom:8px}
-  #prog .track{height:7px;border-radius:6px;background:#0c1524;overflow:hidden;border:1px solid #24344c}
-  #prog .track i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f6bd8,#4c9aff);transition:width .25s}
-  #prog .p2{font-size:11px;color:#6f86a6;margin-top:7px;font-family:Consolas,monospace}
-  .dropmask{position:fixed;inset:0;z-index:80;background:rgba(8,16,28,.82);display:none;
-            align-items:center;justify-content:center;border:3px dashed #4c9aff;font-size:20px;color:#bcd9ff}
-  .dropmask.on{display:flex}
-  .empty{padding:40px 16px;text-align:center;color:#6f86a6;font-size:13px;line-height:2}
-  @media(max-width:900px){.grid{grid-template-columns:1fr}}
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跌倒检测平台 · 计算机视觉监控</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23206bc4'/%3E%3Cpath d='M9 21l4-6 3 3 4-7 3 10' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/vendor/tabler/tabler.min.css">
+<link rel="stylesheet" href="assets/css/app.css">
 </head>
-<body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>跌倒检测演示台 <span>· 双路特征融合</span></h1>
-      <div class="sub">路线 A 姿态形态翻转　+　路线 B 背景建模几何　+　帧差运动能量　·　任意新视频可直接拖入识别</div>
-    </div>
-    <div class="tabs" id="tabs"></div>
-    <button class="upbtn" id="upbtn">＋ 添加视频</button>
-    <button class="upbtn" id="scanbtn" title="处理放进 videos 文件夹但还没识别的视频">↻ 扫描</button>
-    <button class="upbtn" id="accbtn" title="验收交付：10 段视频逐帧指标、Excel 与模型训练结果">▤ 验收数据</button>
-    <input type="file" id="file" accept="video/*" multiple hidden>
-  </header>
+<body class="fx-app">
 
-  <nav class="nav" id="nav">
-    <button data-p="home" class="on">首页</button>
-    <button data-p="detect">视频检测</button>
-    <button data-p="feat">特征分析</button>
-    <button data-p="data">数据与 Excel</button>
-    <button data-p="exp">模型实验</button>
-    <button data-p="about">系统说明</button>
-  </nav>
+<!-- 图标精灵：Tabler Icons（MIT），内联避免额外请求与字体加载闪烁 -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-overview" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1"/></symbol>
+  <symbol id="i-detect" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4z"/><path d="M3 6m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z"/></symbol>
+  <symbol id="i-dataset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6m-8 0a8 3 0 1 0 16 0a8 3 0 1 0 -16 0"/><path d="M4 6v6a8 3 0 0 0 16 0v-6"/><path d="M4 12v6a8 3 0 0 0 16 0v-6"/></symbol>
+  <symbol id="i-models" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5m0 1a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1z"/><path d="M9 9h6v6h-6z"/><path d="M3 10h2"/><path d="M3 14h2"/><path d="M10 3v2"/><path d="M14 3v2"/><path d="M21 10h-2"/><path d="M21 14h-2"/><path d="M14 21v-2"/><path d="M10 21v-2"/></symbol>
+  <symbol id="i-exp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M4 20h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l16 0"/><path d="M4 12l16 0"/><path d="M4 18l16 0"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l2 2l4 -4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6l6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13 -8z"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M8 11h8v7h-8z"/><path d="M8 15h8"/><path d="M11 11v7"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12h-2c-.894 0 -1.662 -.857 -1.761 -2c-.296 -3.45 -.749 -6 -2.749 -6s-2.5 3.582 -2.5 8s-.5 8 -2.5 8s-2.452 -2.547 -2.749 -6c-.1 -1.147 -.867 -2 -1.763 -2h-2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/></symbol>
+</svg>
 
-  <section id="pg-home" class="page on">
-    <div class="card">
-      <h3>系统概览</h3>
-      <div class="kpis">
-        <div class="kpi"><div class="k">推理状态</div><div class="v" id="kState">待机</div></div>
-        <div class="kpi"><div class="k">当前模型</div><div class="v" id="kModel" style="font-size:18px">规则系统</div></div>
-        <div class="kpi"><div class="k">输入视频</div><div class="v" id="kVideo" style="font-size:15px">—</div></div>
-        <div class="kpi"><div class="k">已检测事件</div><div class="v" id="kEvents">0</div></div>
-        <div class="kpi"><div class="k">输入 FPS</div><div class="v" id="kFps">—</div></div>
-        <div class="kpi"><div class="k">单窗推理耗时</div><div class="v" id="kProc" style="font-size:18px">—</div></div>
-      </div>
-      <div class="doc" style="font-size:12.5px">
-        <b>三步上手</b>：① 右上「＋ 添加视频」上传，或直接把视频拖进窗口；
-        ② 在「视频检测」页把「检测算法」切到 <code>MLP</code> 或 <code>TCN</code>；
-        ③ 右侧看三分类概率与报警事件，下方看事件日志。
-        <br><span style="color:#7f95b3">规则系统免训练、可解释；MLP/TCN 调用真实权重做五折集成推理，纯 CPU。</span>
+<div class="fx-shell">
+
+  <!-- ============================ 侧边栏 ============================ -->
+  <aside class="fx-side" id="sidebar">
+    <div class="fx-brand">
+      <div class="fx-brand-mark">FG</div>
+      <div class="fx-brand-text">
+        <b>FallGuard</b>
+        <span>跌倒检测平台 v2.0</span>
       </div>
     </div>
 
-    <div class="grid" style="margin-top:18px">
-      <div class="card">
-        <h3>它到底怎么判断（五级链路）</h3>
-        <table>
-          <thead><tr><th style="width:26px">#</th><th style="width:150px">关卡</th><th>参数</th><th style="width:120px">不过怎么办</th></tr></thead>
-          <tbody>
-            <tr><td>1</td><td>形态越界</td><td>人体框宽高比 <code>&gt; 1.25</code></td><td>1.10~1.25 登记不立案</td></tr>
-            <tr><td>2</td><td>时间持续</td><td>连续 <code>≥ 5 帧</code>（25fps≈0.20s / 30fps≈0.17s）</td><td>视为抖动撤销</td></tr>
-            <tr><td>3</td><td>因果前置</td><td>回看 <code>1.5s</code> 有直立证据（宽高比&lt;1.10 或髋部抬升&gt;0.06）</td><td>排除「一开始就躺着」</td></tr>
-            <tr><td>4</td><td>双路去重</td><td>A 路骨架 / B 路前景，相距 <code>&lt; 1.0s</code> 合并</td><td>记为独立事件</td></tr>
-            <tr><td>5</td><td>能量门控</td><td>峰值比 <code>≥ 2.48</code> <b>或</b> 质心下沉 <code>≥ 0.235</code></td><td>否决（疑似倒地）</td></tr>
-          </tbody>
-        </table>
-        <div style="margin-top:10px;font-size:11.5px;color:#63799a;line-height:1.7">
-          深度模型走另一条路：33 关键点 → 235 维因果特征 → 按秒建窗 → 三分类（正常 / 跌倒 / 主动躺下）。
-        </div>
-      </div>
-      <div class="card">
-        <h3>当前模型加载状态</h3>
-        <div id="modelstat" style="font-size:12.5px;line-height:2">检测中…</div>
-        <div style="margin-top:10px;font-size:11.5px;color:#7f95b3;line-height:1.7">
-          权重来自 <code>acceptance/models/</code>，五折交叉验证各一份；推理时逐折前向再平均。
-          缺失时这里会明确标出，不会静默退回规则系统。
-        </div>
-      </div>
-    </div>
-  </section>
+    <nav class="fx-nav" id="nav">
+      <div class="fx-nav-group">监控</div>
+      <button class="fx-nav-item on" data-p="overview">
+        <svg class="fx-ico"><use href="#i-overview"/></svg><span class="fx-nav-label">系统总览</span>
+      </button>
+      <button class="fx-nav-item" data-p="detect">
+        <svg class="fx-ico"><use href="#i-detect"/></svg><span class="fx-nav-label">视频检测</span>
+        <span class="fx-nav-badge" id="navVideoCount">0</span>
+      </button>
 
-  <section id="pg-detect" class="page">
-  <div class="grid">
-    <div class="stack">
-      <div class="card">
-        <h3>监控画面</h3>
-        <video id="v" muted loop playsinline controls></video>
-        <div style="margin-top:12px">
-          <h3 style="margin-bottom:6px">动作时间轴（点击跳转）</h3>
-          <div class="timeline" id="tl"><div class="playhead" id="ph" style="left:0"></div></div>
-          <div class="axis"><span>0.0s</span><span id="dur">-</span></div>
-          <div class="legend">
-            <span><i style="background:var(--stand)"></i>站立/行走</span>
-            <span><i style="background:var(--still)"></i>静止</span>
-            <span><i style="background:var(--tilt)"></i>倾斜</span>
-            <span><i style="background:var(--drop)"></i>下坠</span>
-            <span><i style="background:var(--down)"></i>倒地</span>
+      <div class="fx-nav-group">数据与模型</div>
+      <button class="fx-nav-item" data-p="dataset">
+        <svg class="fx-ico"><use href="#i-dataset"/></svg><span class="fx-nav-label">数据集管理</span>
+      </button>
+      <button class="fx-nav-item" data-p="models">
+        <svg class="fx-ico"><use href="#i-models"/></svg><span class="fx-nav-label">模型中心</span>
+      </button>
+      <button class="fx-nav-item" data-p="experiments">
+        <svg class="fx-ico"><use href="#i-exp"/></svg><span class="fx-nav-label">实验分析</span>
+      </button>
+
+      <div class="fx-nav-group">系统</div>
+      <button class="fx-nav-item" data-p="settings">
+        <svg class="fx-ico"><use href="#i-settings"/></svg><span class="fx-nav-label">系统设置</span>
+      </button>
+    </nav>
+
+    <div class="fx-side-foot">
+      规则 A/B/B2 + MLP + TCN<br>
+      <span style="color:var(--fx-ink-4)">纯 CPU 推理 · 本地运行</span>
+    </div>
+  </aside>
+  <div class="fx-side-scrim" id="sideScrim"></div>
+
+  <!-- ============================ 主区 ============================ -->
+  <div class="fx-main">
+    <header class="fx-top">
+      <button class="fx-icon-btn fx-top-menu" id="sidebarToggle" title="收起/展开侧边栏" aria-label="切换侧边栏">
+        <svg class="fx-ico"><use href="#i-menu"/></svg>
+      </button>
+      <div class="fx-top-title">
+        <h1 id="pageTitle">系统总览</h1>
+        <span id="pageSub">运行状态与最近检测记录</span>
+      </div>
+
+      <div class="fx-top-right">
+        <span class="fx-chip" id="topState"><i class="fx-dot"></i><b>连接中</b></span>
+        <span class="fx-chip is-hide-sm" title="推理设备">
+          <svg class="fx-ico fx-ico-sm"><use href="#i-models"/></svg>CPU
+        </span>
+        <span class="fx-chip is-hide-sm" id="topModel" title="当前检测算法">
+          <svg class="fx-ico fx-ico-sm"><use href="#i-wave"/></svg><b>规则系统</b>
+        </span>
+        <button class="fx-btn" id="scanbtn" title="处理放在 videos 目录但还没识别的视频">
+          <svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>扫描
+        </button>
+        <button class="fx-btn is-primary" id="upbtn" title="上传本地视频并自动识别">
+          <svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>添加视频
+        </button>
+        <input type="file" id="file" accept="video/*" multiple hidden>
+      </div>
+    </header>
+
+    <div class="fx-content">
+
+      <!-- ===================== A. 系统总览 ===================== -->
+      <section id="pg-overview" class="fx-page on">
+        <div class="fx-kpis">
+          <div class="fx-kpi is-accent">
+            <div class="fx-kpi-label">系统状态</div>
+            <div class="fx-kpi-value is-text" id="kState">待机</div>
+            <div class="fx-kpi-foot" id="kStateFoot">服务未探测</div>
+          </div>
+          <div class="fx-kpi">
+            <div class="fx-kpi-label">累计处理视频</div>
+            <div class="fx-kpi-value"><span id="kVideoCount">0</span><small>段</small></div>
+            <div class="fx-kpi-foot" id="kVideoFoot">—</div>
+          </div>
+          <div class="fx-kpi">
+            <div class="fx-kpi-label">规则系统检出跌倒</div>
+            <div class="fx-kpi-value"><span id="kEvents">0</span><small>次</small></div>
+            <div class="fx-kpi-foot" id="kEventsFoot">—</div>
+          </div>
+          <div class="fx-kpi">
+            <div class="fx-kpi-label">当前模型</div>
+            <div class="fx-kpi-value is-text" id="kModel">规则系统</div>
+            <div class="fx-kpi-foot" id="kModelFoot">无可学习参数</div>
+          </div>
+          <div class="fx-kpi">
+            <div class="fx-kpi-label">平均处理帧率</div>
+            <div class="fx-kpi-value"><span id="kFps">—</span><small>fps</small></div>
+            <div class="fx-kpi-foot" id="kFpsFoot">近期完成作业均值</div>
+          </div>
+          <div class="fx-kpi">
+            <div class="fx-kpi-label">单窗推理耗时</div>
+            <div class="fx-kpi-value is-text" id="kProc">—</div>
+            <div class="fx-kpi-foot" id="kProcFoot">当前视频</div>
           </div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="vf-head">
-          <h3>骨骼特征视图</h3>
-          <span class="hint">与上方画面逐帧同步　·　蓝点=骨架　黄框=前景　暖色=运动</span>
-          <div class="segbtns" id="modes">
-            <button data-m="feature" class="on">特征特写</button>
-            <button data-m="sidebyside">分屏对照</button>
+        <div class="fx-grid fx-grid-2" style="margin-top:16px">
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-detect"/></svg>最近处理的视频</div>
+              <div class="fx-card-tools">
+                <button class="fx-btn fx-btn-sm" id="ovRefresh">
+                  <svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>刷新
+                </button>
+              </div>
+            </div>
+            <div class="fx-card-body is-flush">
+              <div id="ovVideos"><div class="fx-empty">加载中…</div></div>
+            </div>
+          </div>
+
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>最近检测记录</div>
+              <span class="fx-card-sub">来自后台任务队列（本次运行）</span>
+            </div>
+            <div class="fx-card-body is-flush">
+              <div class="fx-table-wrap">
+                <table class="fx-table is-compact">
+                  <thead><tr><th>视频</th><th>算法</th><th>状态</th><th class="is-num">耗时</th></tr></thead>
+                  <tbody id="ovJobs"><tr><td colspan="4" class="fx-empty">加载中…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
-        <video id="vf" muted loop playsinline preload="auto"></video>
-      </div>
-    </div>
 
-    <div class="stack">
-    <div class="card" id="modecard">
-      <h3>检测算法</h3>
-      <div class="modesel" id="modesel">
-        <button data-mode="rule" class="on">规则系统</button>
-        <button data-mode="mlp">MLP</button>
-        <button data-mode="tcn">TCN</button>
-      </div>
-      <div class="mstat" id="modestate">—</div>
-      <div class="probs" id="probs">
-        <div class="prow"><span>正常活动</span><div class="pbar"><i id="pn"></i></div><b id="pnv">—</b></div>
-        <div class="prow"><span>主动躺下</span><div class="pbar"><i id="pl"></i></div><b id="plv">—</b></div>
-        <div class="prow"><span>跌倒</span><div class="pbar"><i id="pf"></i></div><b id="pfv">—</b></div>
-      </div>
-      <div class="mt" id="mtime">—</div>
-      <div id="mwarn"></div>
-    </div>
+        <div class="fx-grid fx-grid-2" style="margin-top:16px">
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-alert"/></svg>最近跌倒事件</div>
+              <span class="fx-card-sub">规则系统 · 已通过能量门控</span>
+            </div>
+            <div class="fx-card-body is-flush"><div id="ovEvents"><div class="fx-empty">加载中…</div></div></div>
+          </div>
 
-    <div class="card">
-      <h3>实时状态</h3>
-      <div class="state-row">
-        <div class="state" id="st">—</div>
-        <div class="clock"><span id="tnow">0.00</span> s</div>
-      </div>
-      <div id="badge"></div>
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>模型性能摘要</div>
+              <span class="fx-card-sub">nested 口径 · 验收子集</span>
+            </div>
+            <div class="fx-card-body is-flush"><div id="ovModels"><div class="fx-empty">加载中…</div></div></div>
+          </div>
+        </div>
 
-      <div class="feat">
-        <div class="lab"><span>人体框宽高比</span><span id="vasp">—</span></div>
-        <div class="bar"><i id="basp"></i></div>
-      </div>
-      <div class="feat">
-        <div class="lab"><span>髋部高度（越大越低）</span><span id="vhip">—</span></div>
-        <div class="bar"><i id="bhip"></i></div>
-      </div>
-      <div class="feat">
-        <div class="lab"><span>躯干与竖直夹角</span><span id="vang">—</span></div>
-        <div class="bar"><i id="bang"></i></div>
-      </div>
-      <div class="feat">
-        <div class="lab"><span>帧差运动能量</span><span id="ven">—</span></div>
-        <div class="bar"><i id="ben"></i></div>
-      </div>
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-settings"/></svg>系统运行信息</div>
+            <span class="fx-card-sub" id="ovSysTime">—</span>
+          </div>
+          <div class="fx-card-body"><div id="ovSys">加载中…</div></div>
+        </div>
+      </section>
 
-      <div class="verdict">
-        检出跌倒 <b id="cnt">0</b> 次
-        <div id="evlist" style="margin-top:6px"></div>
-      </div>
-      <div id="meta" style="margin-top:12px;font-size:11.5px;color:#5f7695;font-family:Consolas,monospace"></div>
-    </div>
+      <!-- ===================== B. 视频检测工作台 ===================== -->
+      <section id="pg-detect" class="fx-page">
+        <div class="fx-detect">
 
-    <div class="card">
-      <h3>判定标准速查</h3>
-      <table style="font-size:12px">
-        <tbody>
-          <tr><td style="color:#a9bcd6">宽高比 &gt; <b class="t">1.25</b></td><td>形态判为“横躺”</td></tr>
-          <tr><td style="color:#a9bcd6">1.10 ~ 1.25</td><td>倾斜缓冲带（弯腰/起跳）</td></tr>
-          <tr><td style="color:#a9bcd6">连续 ≥ <b class="t">5</b> 帧</td><td>0.2 秒，滤掉抖动</td></tr>
-          <tr><td style="color:#a9bcd6">前 <b class="t">1.5</b> 秒有站立</td><td>排除“一开始就躺着”</td></tr>
-          <tr><td style="color:#a9bcd6">两路相距 &lt; <b class="t">1.0</b> 秒</td><td>合并为同一次跌倒</td></tr>
-        </tbody>
-      </table>
-      <div style="margin-top:10px;font-size:11.5px;color:#63799a;line-height:1.7">
-        A 路取骨架关键点几何，B 路取背景建模前景框几何；<br>
-        任一路满足三条件即计数，两路互为兜底。
-      </div>
-    </div>
+          <div class="fx-stack">
+            <div class="fx-monitor">
+              <div class="fx-monitor-head">
+                <h3><svg class="fx-ico"><use href="#i-detect"/></svg>监控画面</h3>
+                <span class="fx-mon-tag" id="monName">未选择</span>
+                <span class="fx-mon-tag" id="monSpec">—</span>
+                <div class="fx-seg" id="modes" style="margin-left:auto">
+                  <button data-m="feature" class="on">特征特写</button>
+                  <button data-m="sidebyside">分屏对照</button>
+                </div>
+              </div>
+
+              <div class="fx-video-stage">
+                <video id="v" muted loop playsinline controls preload="metadata"></video>
+                <div class="fx-video-empty" id="videoEmpty">
+                  尚未选择视频
+                  <small style="display:block;font-size:11.5px;opacity:.75;margin-top:6px">
+                    从右侧视频库选择，或直接把视频文件拖入窗口
+                  </small>
+                </div>
+              </div>
+
+              <div class="fx-timeline-wrap">
+                <div class="fx-timeline-label">
+                  <span>动作时间轴 · 点击跳转</span>
+                  <span id="tlHint">—</span>
+                </div>
+                <div class="fx-timeline" id="tl"><div class="fx-playhead" id="ph" style="left:0"></div></div>
+                <div class="fx-axis"><span>0.00 s</span><span id="dur">—</span></div>
+                <div class="fx-legend" style="margin-top:8px">
+                  <span><i style="background:#2f9e6b"></i>站立/行走</span>
+                  <span><i style="background:#7b8ea3"></i>静止</span>
+                  <span><i style="background:#d9a017"></i>倾斜</span>
+                  <span><i style="background:#e8842c"></i>下坠</span>
+                  <span><i style="background:#d63939"></i>倒地</span>
+                  <span><i style="background:#ff6b6b;height:11px;width:2px"></i>跌倒事件</span>
+                </div>
+              </div>
+
+              <div class="fx-monitor-foot">
+                <button class="fx-btn fx-btn-sm is-ghost" id="playPause" style="color:var(--fx-mon-ink)" title="播放 / 暂停">
+                  <svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg><span id="playPauseText">播放</span>
+                </button>
+                <button class="fx-btn fx-btn-sm is-ghost" id="prevEv" style="color:var(--fx-mon-ink)" title="上一个事件">上一事件</button>
+                <button class="fx-btn fx-btn-sm is-ghost" id="nextEv" style="color:var(--fx-mon-ink)" title="下一个事件">下一事件</button>
+                <span class="fx-meta-text" id="meta"></span>
+              </div>
+            </div>
+
+            <div class="fx-monitor">
+              <div class="fx-monitor-head">
+                <h3><svg class="fx-ico"><use href="#i-photo"/></svg>骨骼特征视图</h3>
+                <span class="fx-mon-tag">逐帧同步 · 蓝点=骨架 · 黄框=前景 · 暖色=运动</span>
+              </div>
+              <div class="fx-video-stage is-compact">
+                <video id="vf" muted loop playsinline preload="auto"></video>
+                <div class="fx-video-empty" id="vfEmpty">该视频没有生成特征视图</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fx-detect-side">
+            <div class="fx-card" id="modecard">
+              <div class="fx-card-head">
+                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-wave"/></svg>检测算法</div>
+                <span class="fx-card-sub" id="modeBadge">—</span>
+              </div>
+              <div class="fx-card-body">
+                <div class="fx-seg" id="modesel" style="width:100%;justify-content:space-between">
+                  <button data-mode="rule" class="on">规则系统</button>
+                  <button data-mode="mlp">MLP</button>
+                  <button data-mode="tcn">TCN</button>
+                </div>
+                <div class="fx-hint" id="modestate" style="margin-top:10px;line-height:1.75">—</div>
+
+                <div class="fx-probs" id="probs" style="margin-top:12px">
+                  <div class="fx-prob" data-k="normal">
+                    <span class="fx-prob-name"><i style="background:#12a3a3"></i>正常活动</span>
+                    <span class="fx-prob-bar"><i id="pn" style="background:#12a3a3"></i></span>
+                    <span class="fx-prob-val" id="pnv">—</span>
+                  </div>
+                  <div class="fx-prob" data-k="lying">
+                    <span class="fx-prob-name"><i style="background:#d9a017"></i>主动躺下</span>
+                    <span class="fx-prob-bar"><i id="pl" style="background:#d9a017"></i></span>
+                    <span class="fx-prob-val" id="plv">—</span>
+                  </div>
+                  <div class="fx-prob" data-k="fall">
+                    <span class="fx-prob-name"><i style="background:#d63939"></i>跌倒</span>
+                    <span class="fx-prob-bar"><i id="pf" style="background:#d63939"></i></span>
+                    <span class="fx-prob-val" id="pfv">—</span>
+                  </div>
+                </div>
+                <div class="fx-hint fx-mono" id="mtime" style="margin-top:8px">—</div>
+                <div id="mwarn"></div>
+                <div id="jobPanel" class="fx-hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--fx-line)">
+                  <div class="fx-row-between" style="font-size:var(--fx-fs-xs)">
+                    <span id="jobStage">处理中…</span>
+                    <span class="fx-mono" id="jobPct">0%</span>
+                  </div>
+                  <div class="fx-bar" style="margin-top:5px"><i id="jobBar"></i></div>
+                  <div class="fx-hint" id="jobMsg" style="margin-top:5px"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fx-card">
+              <div class="fx-card-head">
+                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>实时状态</div>
+                <span class="fx-card-sub" id="stSource">规则系统</span>
+              </div>
+              <div class="fx-live">
+                <div class="fx-live-state" id="st">—</div>
+                <div class="fx-live-clock"><b><span id="tnow">0.00</span> s</b><span id="tnowLabel">当前时刻</span></div>
+              </div>
+              <div id="badge"></div>
+              <div class="fx-card-body" style="padding-top:10px">
+                <div class="fx-metric" id="m-asp">
+                  <div class="fx-metric-head"><span class="fx-metric-name">人体框宽高比</span><span class="fx-metric-val" id="vasp">—</span></div>
+                  <div class="fx-metric-bar"><i id="basp"></i></div>
+                </div>
+                <div class="fx-metric" id="m-hip">
+                  <div class="fx-metric-head"><span class="fx-metric-name">髋部高度（越大越低）</span><span class="fx-metric-val" id="vhip">—</span></div>
+                  <div class="fx-metric-bar"><i id="bhip"></i></div>
+                </div>
+                <div class="fx-metric" id="m-ang">
+                  <div class="fx-metric-head"><span class="fx-metric-name">躯干与竖直夹角</span><span class="fx-metric-val" id="vang">—</span></div>
+                  <div class="fx-metric-bar"><i id="bang"></i></div>
+                </div>
+                <div class="fx-metric" id="m-en">
+                  <div class="fx-metric-head"><span class="fx-metric-name">帧差运动能量</span><span class="fx-metric-val" id="ven">—</span></div>
+                  <div class="fx-metric-bar"><i id="ben"></i></div>
+                </div>
+
+                <div class="fx-row-between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--fx-line)">
+                  <span class="fx-metric-name">检出跌倒</span>
+                  <span><b class="fx-num" id="cnt" style="font-size:17px">0</b> <span class="fx-muted fx-hint">次</span></span>
+                </div>
+                <div class="fx-evlist" id="evlist" style="margin-top:8px"></div>
+              </div>
+            </div>
+
+            <div class="fx-card">
+              <div class="fx-card-head">
+                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-dataset"/></svg>视频库</div>
+                <div class="fx-card-tools">
+                  <button class="fx-btn fx-btn-sm" id="libUpload" title="上传视频">
+                    <svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>上传
+                  </button>
+                </div>
+              </div>
+              <div class="fx-videolist" id="tabs"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>逐帧指标曲线</div>
+            <span class="fx-card-sub">横轴时间(s) · 竖线=跌倒事件 · 鼠标悬停读数 · 白色游标跟随播放</span>
+          </div>
+          <div class="fx-card-body">
+            <div class="fx-charts" id="charts">
+              <div class="fx-chart" id="ch-asp">
+                <div class="fx-chart-head">
+                  <span class="fx-chart-title">人体框宽高比</span><span class="fx-chart-unit">无量纲</span>
+                  <span class="fx-chart-peak" id="l1">—</span>
+                </div>
+                <div class="fx-chart-plot" data-key="asp" data-unit="" data-thr="1.25" data-digits="2"></div>
+              </div>
+              <div class="fx-chart" id="ch-hip">
+                <div class="fx-chart-head">
+                  <span class="fx-chart-title">髋部高度</span><span class="fx-chart-unit">归一化 0~1（越大越低）</span>
+                  <span class="fx-chart-peak" id="l2">—</span>
+                </div>
+                <div class="fx-chart-plot" data-key="hip" data-unit="" data-max="1" data-thr="" data-digits="3"></div>
+              </div>
+              <div class="fx-chart" id="ch-ang">
+                <div class="fx-chart-head">
+                  <span class="fx-chart-title">躯干与竖直夹角</span><span class="fx-chart-unit">度(°)</span>
+                  <span class="fx-chart-peak" id="l3">—</span>
+                </div>
+                <div class="fx-chart-plot" data-key="ang" data-unit="°" data-max="90" data-thr="" data-digits="1"></div>
+              </div>
+              <div class="fx-chart" id="ch-en">
+                <div class="fx-chart-head">
+                  <span class="fx-chart-title">帧差运动能量</span><span class="fx-chart-unit">相对基线比值</span>
+                  <span class="fx-chart-peak" id="l4">—</span>
+                </div>
+                <div class="fx-chart-plot" data-key="energy" data-unit="" data-thr="0.5" data-digits="2"></div>
+              </div>
+            </div>
+            <div class="fx-legend" style="margin-top:10px">
+              <span><i style="background:#206bc4"></i>逐帧指标</span>
+              <span><i style="background:#d9a017"></i>判定阈值（虚线）</span>
+              <span><i style="background:#d63939;width:2px;height:11px"></i>跌倒事件时刻</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-wave"/></svg>三分类概率曲线</div>
+            <span class="fx-card-sub" id="probSub">切换到 MLP 或 TCN 后显示真实推理概率</span>
+          </div>
+          <div class="fx-card-body">
+            <div class="fx-chart fx-probchart" id="dlcurvebox">
+              <div class="fx-empty" style="padding:18px">规则系统为确定性判定，不输出概率分布</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>动作事件日志</div>
+            <span class="fx-card-sub">点击任意行可跳转到该时刻</span>
+          </div>
+          <div class="fx-card-body is-flush">
+            <div class="fx-table-wrap is-scroll" style="max-height:340px">
+              <table class="fx-table">
+                <thead>
+                  <tr>
+                    <th style="width:92px">时间戳</th>
+                    <th style="width:120px">动作</th>
+                    <th>判定依据</th>
+                    <th style="width:96px">触发路线</th>
+                  </tr>
+                </thead>
+                <tbody id="log">
+                  <tr><td colspan="4" class="fx-empty">选择视频后显示逐帧动作分段与跌倒事件</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== C. 数据集管理 ===================== -->
+      <section id="pg-dataset" class="fx-page">
+        <div class="fx-card">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-dataset"/></svg>验收数据集</div>
+            <span class="fx-card-sub" id="dsSub">10 段视频 · 1841 帧逐帧指标</span>
+            <div class="fx-card-tools">
+              <a class="fx-btn fx-btn-sm" id="dlXlsx" href="#" download>
+                <svg class="fx-ico fx-ico-sm"><use href="#i-sheet"/></svg>Excel
+              </a>
+              <a class="fx-btn fx-btn-sm" id="dlFrames" href="#" download>
+                <svg class="fx-ico fx-ico-sm"><use href="#i-download"/></svg>逐帧 CSV
+              </a>
+              <a class="fx-btn fx-btn-sm" id="dlSummary" href="#" download>
+                <svg class="fx-ico fx-ico-sm"><use href="#i-download"/></svg>汇总 CSV
+              </a>
+            </div>
+          </div>
+          <div class="fx-filter-bar">
+            <div class="fx-field" style="width:180px">
+              <input class="fx-input" id="dsSearch" placeholder="按序列名搜索…">
+            </div>
+            <div class="fx-field" style="width:180px">
+              <select class="fx-select" id="dsClass">
+                <option value="">全部类别</option>
+                <option value="跌倒">跌倒</option>
+                <option value="日常活动">日常活动</option>
+              </select>
+            </div>
+            <span class="fx-hint" id="dsCount">—</span>
+          </div>
+          <div class="fx-card-body is-flush">
+            <div class="fx-table-wrap">
+              <table class="fx-table">
+                <thead>
+                  <tr>
+                    <th style="width:64px">编号</th>
+                    <th style="width:150px">序列名</th>
+                    <th style="width:170px">类别</th>
+                    <th class="is-num" style="width:64px">折号</th>
+                    <th class="is-num" style="width:70px">帧数</th>
+                    <th class="is-num" style="width:84px">时长(s)</th>
+                    <th class="is-num" style="width:84px">FPS</th>
+                    <th class="is-num" style="width:96px">姿态检出率</th>
+                    <th>入模帧（正常/跌倒/躺下）</th>
+                    <th style="width:74px">标签</th>
+                  </tr>
+                </thead>
+                <tbody id="dsTable"><tr><td colspan="10" class="fx-empty">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="fx-card-foot">
+            标签来源：URFD 官方逐帧 CSV（-1 跌倒前 / 0 倒地过程 / 1 倒地后），无标注帧不参与训练，未用模型预测替代。
+          </div>
+        </div>
+
+        <div class="fx-card">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-sheet"/></svg>逐帧指标数据</div>
+            <span class="fx-card-sub" id="frSub">—</span>
+            <div class="fx-card-tools">
+              <select class="fx-select" id="frVideo" style="width:170px"><option value="">全部视频</option></select>
+              <select class="fx-select" id="frPageSize" style="width:96px">
+                <option value="50">50 行/页</option>
+                <option value="100">100 行/页</option>
+                <option value="200">200 行/页</option>
+              </select>
+            </div>
+          </div>
+          <div class="fx-card-body is-flush">
+            <div class="fx-table-wrap is-scroll" style="max-height:560px">
+              <table class="fx-table is-compact">
+                <thead id="frHead"></thead>
+                <tbody id="frTable"><tr><td class="fx-empty">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="fx-pager" id="frPager"></div>
+        </div>
+      </section>
+
+      <!-- ===================== D. 模型中心 ===================== -->
+      <section id="pg-models" class="fx-page">
+        <div class="fx-note" style="margin-bottom:16px">
+          <svg class="fx-ico"><use href="#i-alert"/></svg>
+          <div>
+            本页「实验指标」来自离线交叉验证（历史实验），「实时反应」来自当前视频的真实前向推理，
+            两者不是同一件事。权重状态读自 <code>dl/registry.py</code>，缺失时页面会明确标注，
+            不会用假数据顶替。
+          </div>
+        </div>
+
+        <div class="fx-grid fx-grid-3" id="modelCards">
+          <div class="fx-card"><div class="fx-card-body"><div class="fx-empty">加载中…</div></div></div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>模型性能对比</div>
+            <span class="fx-card-sub">同一数据、同一折划分、同一标签口径</span>
+          </div>
+          <div class="fx-card-body is-flush">
+            <div class="fx-table-wrap">
+              <table class="fx-table">
+                <thead>
+                  <tr>
+                    <th>模型</th><th>结构</th><th class="is-num">输入维度</th><th class="is-num">参数量</th>
+                    <th class="is-num">Macro-F1</th><th class="is-num">95% CI</th>
+                    <th class="is-num">跌倒召回</th><th class="is-num">躺下→跌倒</th>
+                    <th class="is-num">单窗耗时</th><th>权重状态</th>
+                  </tr>
+                </thead>
+                <tbody id="modelTable"><tr><td colspan="10" class="fx-empty">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="fx-card-foot">
+            输入维度 235 = 7 通道（x/y/可见度/速度/相对髋坐标）× 33 关键点 + 4 全局量；与 Excel 的 26 列逐帧汇总不是同一物。
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== E. 实验分析 ===================== -->
+      <section id="pg-experiments" class="fx-page">
+        <div class="fx-card">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>窗口级 Macro-F1 对比</div>
+            <div class="fx-card-tools">
+              <div class="fx-tabs" style="border:0;padding:0" id="expTabs">
+                <button class="fx-tab on" data-subset="验收子集 10 段">验收子集（10 段）</button>
+                <button class="fx-tab" data-subset="URFD 全量 70 段">URFD 全量（70 段）</button>
+              </div>
+            </div>
+          </div>
+          <div class="fx-card-body">
+            <div class="fx-bars" id="expBars"><div class="fx-empty">加载中…</div></div>
+            <div class="fx-legend" style="margin-top:12px">
+              <span><i style="background:#206bc4"></i>nested（可信）</span>
+              <span><i style="background:#b9c6d6"></i>outer（历史，偏乐观）</span>
+              <span>横线为按序列 bootstrap 的 95% 置信区间</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-grid fx-grid-2" style="margin-top:16px">
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title">混淆矩阵</div>
+              <span class="fx-card-sub" id="cmSub">行=真实 · 列=预测</span>
+            </div>
+            <div class="fx-card-body" id="expCM"><div class="fx-empty">加载中…</div></div>
+          </div>
+
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title">事件级指标</div>
+              <span class="fx-card-sub">与规则系统同口径</span>
+            </div>
+            <div class="fx-card-body is-flush">
+              <div class="fx-table-wrap">
+                <table class="fx-table is-compact">
+                  <thead>
+                    <tr><th>方案</th><th class="is-num">检出</th><th class="is-num">误报事件</th>
+                        <th class="is-num">延迟中位</th><th>口径</th></tr>
+                  </thead>
+                  <tbody id="expEvents"><tr><td colspan="5" class="fx-empty">加载中…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title">实验档案</div>
+            <span class="fx-card-sub" id="expMeta">—</span>
+          </div>
+          <div class="fx-card-body is-flush">
+            <div class="fx-table-wrap is-scroll">
+              <table class="fx-table is-compact">
+                <thead>
+                  <tr>
+                    <th>子集</th><th>模型</th><th>口径</th><th class="is-num">窗数</th><th class="is-num">窗长</th>
+                    <th class="is-num">Macro-F1</th><th class="is-num">跌倒 P / R</th>
+                    <th class="is-num">躺下误判</th><th class="is-num">参数</th>
+                  </tr>
+                </thead>
+                <tbody id="expTable"><tr><td colspan="9" class="fx-empty">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="fx-card-foot" id="expFoot">
+            每条记录均取自真实 <code>metrics.json</code>，带 <code>cv</code> 字段区分口径。
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== F. 系统设置 ===================== -->
+      <section id="pg-settings" class="fx-page">
+        <div class="fx-grid fx-grid-2" style="align-items:start">
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-models"/></svg>运行环境</div>
+            </div>
+            <div class="fx-card-body"><dl class="fx-dl" id="sysEnv"><div class="fx-empty">加载中…</div></dl></div>
+          </div>
+
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-check"/></svg>依赖检查</div>
+              <span class="fx-card-sub">只读探测，不提供修改入口</span>
+            </div>
+            <div class="fx-card-body is-flush">
+              <div class="fx-table-wrap">
+                <table class="fx-table is-compact">
+                  <thead><tr><th>依赖项</th><th>状态</th><th>说明</th></tr></thead>
+                  <tbody id="sysChecks"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-folder"/></svg>路径与配置</div>
+            <span class="fx-card-sub">相对包根目录；个人绝对路径不写入前端</span>
+          </div>
+          <div class="fx-card-body"><dl class="fx-dl" id="sysPaths"><div class="fx-empty">加载中…</div></dl></div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-settings"/></svg>规则系统参数（只读）</div>
+            <span class="fx-card-sub">改动需同步 <code>fall_detect.CFG</code> / 文档 / 回归测试</span>
+          </div>
+          <div class="fx-card-body is-flush">
+            <div class="fx-table-wrap">
+              <table class="fx-table is-compact">
+                <thead><tr><th>参数</th><th class="is-num">取值</th><th>含义</th></tr></thead>
+                <tbody id="sysParams"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="fx-card" style="margin-top:16px">
+          <div class="fx-card-head">
+            <div class="fx-card-title">关于界面</div>
+          </div>
+          <div class="fx-card-body">
+            <div class="fx-hint" style="line-height:1.9">
+              UI 采用 Tabler v1.0.0-beta20（Bootstrap 5 体系，MIT License，已本地打包于
+              <code>assets/vendor/tabler/</code>，演示时不依赖外网 CDN）。
+              自定义组件统一 <code>fx-</code> 前缀，未覆写 Tabler / Bootstrap 原生类。
+              页面为原生 HTML + CSS + JavaScript，无构建步骤，由本地 Python 服务直接提供。
+            </div>
+          </div>
+        </div>
+      </section>
+
     </div>
   </div>
+</div>
 
-  <div class="card" style="margin-top:18px">
-    <h3>动作事件日志（时刻 · 动作 · 判据）</h3>
-    <table>
-      <thead><tr><th style="width:90px">时间戳</th><th style="width:110px">动作</th><th>判定依据</th><th style="width:90px">触发路线</th></tr></thead>
-      <tbody id="log"></tbody>
-    </table>
+<!-- 全局进度 -->
+<div class="fx-progress" id="prog">
+  <div class="fx-progress-top">
+    <b id="pstage">处理中…</b>
+    <span class="fx-mono" id="ppct">0%</span>
   </div>
-  </section>
-
-  <section id="pg-feat" class="page">
-    <div class="card">
-      <h3>逐帧指标曲线 <span style="font-size:12px;color:#7f95b3;font-weight:400">数据来自当前视频的逐帧 trace，红线为跌倒事件时刻</span></h3>
-      <div class="chgrid">
-        <div class="chg"><h4>人体框宽高比（&gt;1.25 判横躺）</h4><div class="lg" id="l1">—</div><canvas id="c1" height="150"></canvas></div>
-        <div class="chg"><h4>髋部高度（越大越低）</h4><div class="lg" id="l2">—</div><canvas id="c2" height="150"></canvas></div>
-        <div class="chg"><h4>躯干与竖直夹角（°）</h4><div class="lg" id="l3">—</div><canvas id="c3" height="150"></canvas></div>
-        <div class="chg"><h4>帧差运动能量</h4><div class="lg" id="l4">—</div><canvas id="c4" height="150"></canvas></div>
-        <div class="chg"><h4>人体中心 y（下坠方向）</h4><div class="lg" id="l5">—</div><canvas id="c5" height="150"></canvas></div>
-        <div class="chg"><h4>归一化运动速度</h4><div class="lg" id="l6">—</div><canvas id="c6" height="150"></canvas></div>
-      </div>
-      <div class="legend" style="margin-top:12px">
-        <span>横轴 = 时间（秒）　纵轴 = 指标原值</span>
-        <span style="color:#ff8a8a">▎红色竖线 = 规则系统确认的跌倒时刻</span>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:18px">
-      <h3>深度模型：跌倒概率曲线</h3>
-      <div id="dlcurvebox" style="font-size:12.5px;color:#7f95b3;line-height:1.9">切换到 MLP 或 TCN 后显示</div>
-    </div>
-
-    <div class="card" style="margin-top:18px">
-      <h3>逐帧数值（当前时刻）</h3>
-      <table>
-        <thead><tr><th>指标</th><th>当前值</th><th>含义</th><th>是否进入模型</th></tr></thead>
-        <tbody id="feattab"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="pg-data" class="page">
-    <div class="card" id="acccard" style="margin-top:0">
-      <h3>验收交付数据 <span style="font-size:12px;color:#7f95b3;font-weight:400">10 段视频 · 逐帧指标 · 模型训练结果</span></h3>
-      <div id="accbody" style="font-size:12.5px;line-height:1.9">加载中…</div>
-    </div>
-  </section>
-
-  <section id="pg-exp" class="page">
-    <div class="card">
-      <h3>模型实验对比 <span style="font-size:12px;color:#7f95b3;font-weight:400">全部为真实运行结果，区分「历史实验」与「网页实时推理」</span></h3>
-      <div id="expbody" style="font-size:12.5px;line-height:1.9">加载中…</div>
-    </div>
-  </section>
-
-  <section id="pg-about" class="page">
-    <div class="card doc">
-      <h3>一、技术架构</h3>
-      <ul>
-        <li><b>规则系统</b>（<code>fall_detect.py</code>）：MediaPipe Pose 骨架形态 + MOG2 前景几何 + B2 兜底，五级串联判定，免训练、可解释，纯 CPU。</li>
-        <li><b>特征层</b>（<code>dl/data/</code>）：33 关键点 → 7 通道（x/y/可见度/速度/相对髋坐标）× 33 + 4 全局量 = <b>235 维</b>，全部因果差分。</li>
-        <li><b>深度模型</b>（<code>dl/models/</code>）：MLP（窗口 mean+std 池化，61 K 参数）、因果 TCN（dilation 1/2/4/8，115 K 参数）、ST-GCN（实验性，47 K）。</li>
-        <li><b>推理</b>（<code>dl/infer.py</code> + <code>dl/registry.py</code>）：五折权重各带自己的归一化参数，逐折前向后概率平均。</li>
-      </ul>
-
-      <h3>二、判定流程（规则模式）</h3>
-      <div>形态越界 → 时间持续 → 因果前置 → 双路去重 → 能量门控 → 事件输出。任一级不过即丢弃该帧。</div>
-
-      <h3>三、模型原理（深度模式）</h3>
-      <div>
-        对每帧提取 33 个关键点，按「秒」切出 1.0 s 窗口（25 fps → 25 帧，30 fps → 30 帧，时间跨度一致），
-        窗口末帧给出三分类概率：<b>正常活动 / 跌倒 / 主动躺下</b>。
-        窗口只覆盖 <code>[t-W+1, t]</code>，不含未来帧；因果性由自动化测试保证（延长序列后早期输出不变）。
-      </div>
-
-      <h3>四、数据来源</h3>
-      <ul>
-        <li>URFD 公开数据集（30 段跌倒 / 40 段日常活动，固定俯拍机位），CC BY-NC-SA 4.0。</li>
-        <li>课内两段视频：<code>1.mp4</code>（30 fps 后倒）、<code>2.mp4</code>（25 fps 前扑）。</li>
-        <li>逐帧真实标签取自 URFD 官方 CSV（-1 跌倒前 / 0 倒地过程 / 1 倒地后），无标注帧记 -2，<b>不用模型预测替代</b>。</li>
-      </ul>
-
-      <h3>五、已知局限</h3>
-      <ul>
-        <li><b>跨机位</b>：训练分布是 320×240 俯拍远景。近景小目标若姿态检出率低（如 <code>1.mp4</code> 仅 34%），深度模型输入不足，结论应视为无效而非「未检测到」。</li>
-        <li><b>样本量</b>：验收子集仅 10 段 / 152 窗口，F1 的 95% 置信区间较宽，模型间细微差距不显著。</li>
-        <li><b>场景</b>：单人、固定机位、无蹲下/坐下/弯腰等近似负样本。</li>
-        <li><b>离线分析</b>：本页是「整段视频抽完关键点再滑窗」，不是摄像头实时流式处理。</li>
-        <li><b>ST-GCN</b>：事件级 F1 0.696，明显低于 TCN，仅作实验保留，不作为可选检测模式。</li>
-      </ul>
-    </div>
-  </section>
-
-  <footer>计算机视觉课程任务 · 双路特征融合跌倒检测 · 免训练规则模型 · 纯 CPU 推理</footer>
+  <div class="fx-bar"><i id="pbar"></i></div>
+  <div class="fx-progress-msg" id="pmsg"></div>
 </div>
 
-<div id="prog">
-  <div class="p1"><span id="pstage">处理中…</span><span id="ppct">0%</span></div>
-  <div class="track"><i id="pbar"></i></div>
-  <div class="p2" id="pmsg"></div>
+<div class="fx-dropmask" id="dropmask">
+  <div class="fx-dropmask-inner">
+    松开鼠标，上传并自动识别
+    <small>支持 mp4 / mov / avi / mkv / webm / m4v，单文件上限 300 MB</small>
+  </div>
 </div>
-<div class="dropmask" id="dropmask">松开鼠标，上传并自动识别</div>
 
-<script>
-const COLORS={"站立/行走":"var(--stand)","静止":"var(--still)","倾斜":"var(--tilt)","下坠":"var(--drop)","倒地":"var(--down)"};
-const $=id=>document.getElementById(id);
-const v=$("v"), vf=$("vf");
+<div class="fx-toasts" id="toasts"></div>
 
-let LIST=[], data=null, frames=[], dur=1, cur=-1, mode="feature", activeJob=null, pollTimer=null;
-
-/* ---------------- 视频库 ---------------- */
-async function loadList(autoSelect){
-  const r=await fetch("api/videos"); const j=await r.json();
-  LIST=j.videos||[];
-  const tabs=$("tabs"); tabs.innerHTML="";
-  if(!LIST.length){
-    data=null; frames=[]; dur=1; cur=-1;
-    v.removeAttribute("src"); v.removeAttribute("poster"); v.load();
-    vf.removeAttribute("src"); vf.removeAttribute("poster"); vf.load();
-    $("tl").querySelectorAll(".seg").forEach(e=>e.remove());
-    $("dur").textContent="-"; $("st").textContent="—"; $("cnt").textContent="0";
-    $("evlist").innerHTML=""; $("meta").textContent=""; $("badge").innerHTML="";
-    $("log").innerHTML=`<tr><td colspan="4"><div class="empty">还没有视频。<br>点右上角「＋ 添加视频」，或直接把视频文件拖进窗口，自动完成识别。</div></td></tr>`;
-    return;
-  }
-  LIST.forEach(f=>{
-    const b=document.createElement("button");
-    b.className="tab"+(f.id===cur?" on":""); b.dataset.id=f.id;
-    b.innerHTML=`${f.name} <span style="opacity:.65;font-weight:400">· ${f.fall_count}次</span>`+
-                (f.fall_count>0?'<span class="dot"></span>':'');
-    const x=document.createElement("span");
-    x.className="del"; x.textContent="×"; x.title="移除该视频及其生成文件";
-    x.onclick=e=>{e.stopPropagation();removeVideo(f.id);};
-    b.appendChild(x);
-    b.onclick=()=>select(f.id);
-    tabs.appendChild(b);
-  });
-  if(autoSelect && !LIST.some(f=>f.id===cur)) select(LIST[0].id);
-}
-
-async function select(id){
-  cur=id;
-  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.id===id));
-  const f=LIST.find(x=>x.id===id);
-  const r=await fetch(`output/demo/${encodeURIComponent(id)}.json`);
-  data=await r.json();
-  frames=data.trace||[]; dur=data.duration||1;
-  v.src=data.video; v.load(); v.currentTime=0;
-  v.poster=data.poster||"";
-  setFeatureSrc();
-  v.play().catch(()=>{});
-  $("dur").textContent=dur.toFixed(2)+"s";
-  $("meta").textContent=`${data.w}×${data.h} · ${data.fps}fps · ${data.frames}帧 · ${(data.meta&&data.meta.codec)||"h264"}`;
-  renderTimeline(); renderLog(); renderVerdict();
-  updateModePanel(); updateHome();
-  const pf=document.getElementById("pg-feat");
-  if(pf&&pf.classList.contains("on")) drawAllCharts();
-}
-
-async function removeVideo(id){
-  if(!confirm(`移除「${id}」？\n将删除该视频及其生成的特征视频、数据文件（仅限 1202 文件夹内）。`)) return;
-  try{
-    await fetch("api/delete",{method:"POST",headers:{"Content-Type":"application/json"},
-                              body:JSON.stringify({name:id})});
-  }catch(e){}
-  if(cur===id) cur=-1;
-  await loadList(true);
-}
-
-function featureUrl(){
-  if(!data) return "";
-  return mode==="sidebyside" ? (data.sidebyside||"") : (data.feature||data.sidebyside||"");
-}
-
-function setFeatureSrc(){
-  const url=featureUrl();
-  const t=v.currentTime||0;
-  if(!url){ vf.removeAttribute("src"); vf.load(); return; }
-  vf.poster = mode==="feature" ? (data.feature_poster||"") : "";
-  vf.src=url; vf.load();
-  vf.currentTime=t;
-  vf.play().catch(()=>{});
-}
-
-/* ---------------- 双画面同步 ---------------- */
-function syncFeature(){
-  if(!vf.src) return;
-  if(Math.abs((vf.currentTime||0)-(v.currentTime||0))>0.10) vf.currentTime=v.currentTime;
-}
-v.addEventListener("play",()=>{ if(vf.src) vf.play().catch(()=>{}); });
-v.addEventListener("pause",()=>{ if(vf.src) vf.pause(); });
-v.addEventListener("seeking",syncFeature);
-v.addEventListener("timeupdate",syncFeature);
-v.addEventListener("ratechange",()=>{ if(vf.src) vf.playbackRate=v.playbackRate; });
-// 加载后先跳到 0.04s，逼出首帧画面，避免黑块
-v.addEventListener("loadedmetadata",()=>{ if(v.currentTime<0.02) v.currentTime=0.04; });
-vf.addEventListener("loadedmetadata",()=>{ syncFeature(); if(!v.paused) vf.play().catch(()=>{}); });
-
-document.querySelectorAll("#modes button").forEach(b=>{
-  b.onclick=()=>{
-    document.querySelectorAll("#modes button").forEach(x=>x.classList.remove("on"));
-    b.classList.add("on"); mode=b.dataset.m; setFeatureSrc();
-  };
-});
-
-/* ---------------- 时间轴 / 日志 ---------------- */
-function renderTimeline(){
-  const tl=$("tl"); tl.querySelectorAll(".seg").forEach(e=>e.remove());
-  (data.segments||[]).forEach(s=>{
-    const d=document.createElement("div"); d.className="seg";
-    d.style.left=(s.start/dur*100)+"%"; d.style.width=((s.end-s.start)/dur*100)+"%";
-    d.style.background=COLORS[s.label]||"#555";
-    d.textContent=(s.end-s.start)>0.45?s.label:"";
-    d.title=`${s.label} ${s.start.toFixed(2)}–${s.end.toFixed(2)}s`;
-    d.onclick=e=>{e.stopPropagation();seek((s.start+s.end)/2);};
-    tl.appendChild(d);
-  });
-  tl.onclick=e=>{const r=tl.getBoundingClientRect();seek((e.clientX-r.left)/r.width*dur);};
-}
-
-function renderLog(){
-  const tb=$("log"); tb.innerHTML="";
-  const rows=[];
-  (data.segments||[]).forEach(s=>rows.push({t:s.start,label:s.label,ev:false,
-      evi:`${s.label} 段 ${s.start.toFixed(2)}–${s.end.toFixed(2)}s`,route:"—"}));
-  (data.events||[]).forEach(e=>rows.push({t:e.t,label:"跌倒",ev:true,rej:false,
-      evi:`${e.detail}；${e.evidence}`+(e.gate_note?`；<span style="color:#7fd6a0">${e.gate_note}</span>`:""),route:e.route}));
-  (data.rejected||[]).forEach(e=>rows.push({t:e.t,label:"疑似倒地",ev:true,rej:true,
-      evi:`${e.detail}；${e.evidence}；<span style="color:#ffcf7a">能量门控否决（${e.gate_note||"无证据"}）</span>`,route:e.route}));
-  rows.sort((a,b)=>a.t-b.t).forEach(r=>{
-    const tr=document.createElement("tr"); if(r.ev) tr.className="ev";
-    if(r.rej) tr.style.opacity=".78";
-    tr.innerHTML=`<td class="t">${r.t.toFixed(2)} s</td>
-      <td>${r.rej?'<b style="color:#ffcf7a">疑似倒地</b>':(r.ev?'<b style="color:#ff8a8a">跌倒</b>':r.label)}</td>
-      <td style="color:#a9bcd6">${r.evi}</td>
-      <td><span class="tag">${r.route}</span></td>`;
-    tr.onclick=()=>seek(r.t+0.15);
-    tb.appendChild(tr);
-  });
-}
-
-function renderVerdict(){
-  if(MODE!=="rule"){
-    const r=dlOf(MODE);
-    $("cnt").textContent = r&&r.events?r.events.length:0;
-    if(!r){
-      $("evlist").innerHTML=`<div style="color:#7f95b3">该视频尚未运行 ${MODE.toUpperCase()}，点上方「立即推理」</div>`;
-    }else if(r.error){
-      $("evlist").innerHTML=`<div style="color:#ff9b9b">推理失败：${r.error}</div>`;
-    }else if(!r.events.length){
-      $("evlist").innerHTML=`<div style="color:#8fa8c8">未检出跌倒（${r.n_windows} 个窗口）</div>`;
-    }else{
-      $("evlist").innerHTML=r.events.map(e=>
-        `<div style="margin-top:4px">跌倒发生于 <span class="t">${e.t_start.toFixed(2)} s</span>　
-         <span class="tag">${MODE.toUpperCase()}</span>
-         <span style="color:#8fa8c8">峰值 p=${e.peak_prob}</span></div>`).join("");
-    }
-    return;
-  }
-  $("cnt").textContent=data.fall_count;
-  const ev=data.events||[], rj=data.rejected||[];
-  const line=(e,rej)=>`<div style="margin-top:4px${rej?';opacity:.78':''}">${rej?'疑似倒地（能量门控否决）于':'跌倒发生于'} <span class="t">${e.t.toFixed(2)} s</span>　<span class="tag">${e.route}</span></div>`;
-  $("evlist").innerHTML=(ev.length||rj.length)
-    ? ev.map(e=>line(e,false)).join("")+rj.map(e=>line(e,true)).join("")
-    : "未检出跌倒";
-}
-
-function seek(t){ v.currentTime=Math.max(0,Math.min(dur-0.02,t)); if(vf.src) vf.currentTime=v.currentTime; tick(); }
-
-/* ---------------- 逐帧刷新 ---------------- */
-function frameAt(t){
-  let lo=0,hi=frames.length-1,ans=frames[0]||null;
-  while(lo<=hi){const m=(lo+hi)>>1; if(frames[m].t<=t+1e-6){ans=frames[m];lo=m+1;}else hi=m-1;}
-  return ans;
-}
-
-function tick(){
-  const t=v.currentTime||0;
-  const f=frameAt(t);
-  if(f){
-    $("tnow").textContent=t.toFixed(2);
-    $("ph").style.left=(t/dur*100)+"%";
-    $("st").textContent=f.state; $("st").style.color=COLORS[f.state]||"#fff";
-    const isFall=f.state==="倒地" && (data.events||[]).some(e=>Math.abs(e.t-f.t)<0.6);
-    $("badge").innerHTML=isFall?'<span class="fall-badge">⚠ 跌倒事件已触发</span>':'';
-    const set=(vid,bid,val,max,txt)=>{$(vid).textContent=txt;$(bid).style.width=Math.max(0,Math.min(100,val/max*100))+"%";};
-    set("vasp","basp",f.asp||0,3.0,f.asp!=null?f.asp.toFixed(2):"—");
-    set("vhip","bhip",f.hip||0,1.0,f.hip!=null?f.hip.toFixed(3):"—");
-    set("vang","bang",f.ang||0,90,f.ang!=null?f.ang.toFixed(1)+"°":"—");
-    set("ven","ben",f.energy||0,1.2,f.energy!=null?f.energy.toFixed(2):"—");
-  }
-  updateProbs(t);
-  const pf=document.getElementById("pg-feat");
-  if(pf&&pf.classList.contains("on")&&frames.length){
-    const now=performance.now();
-    if(!window.__ftLast||now-window.__ftLast>300){ window.__ftLast=now; renderFeatTable(); }
-  }
-  requestAnimationFrame(tick);
-}
-
-/* ---------------- 上传与处理 ---------------- */
-$("upbtn").onclick=()=>$("file").click();
-$("file").onchange=e=>{ [...e.target.files].forEach(upload); e.target.value=""; };
-
-$("scanbtn").onclick=async()=>{
-  try{
-    const r=await fetch("api/scan",{method:"POST"}); const j=await r.json();
-    if(!j.queued){ showProg("没有新视频",1,"videos 文件夹里的视频都已识别"); setTimeout(hideProg,2200); return; }
-    activeJob=j.job; startPoll();
-    showProg("已加入队列",0.02,`${j.queued} 个视频等待识别：${j.names.join("、")}`);
-  }catch(e){ showProg("扫描失败",1,String(e)); setTimeout(hideProg,3000); }
-};
-
-async function upload(file){
-  if(!file) return;
-  showProg("上传中…", 0, file.name);
-  try{
-    const r=await fetch("api/upload",{
-      method:"POST",
-      headers:{"X-Filename":encodeURIComponent(file.name)},
-      body:file
-    });
-    const j=await r.json();
-    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
-    activeJob=j.job;
-    showProg("已上传，等待处理…",0.02,`${fmtSize(j.size)} · ${j.seconds}s · ${j.name}`);
-    startPoll();
-  }catch(err){
-    showProg("上传失败",1,String(err.message||err));
-    setTimeout(hideProg,4000);
-  }
-}
-
-function startPoll(){ if(!pollTimer) pollTimer=setInterval(poll,900); }
-
-async function poll(){
-  if(!activeJob){ stopPoll(); return; }
-  try{
-    const r=await fetch("api/job?id="+activeJob); const j=await r.json();
-    if(j.state==="queued"){ showProg("排队中…",j.progress||0,j.name); return; }
-    if(j.state==="running"){ showProg(j.stage||"处理中",j.progress||0,j.name); return; }
-    if(j.state==="done"){
-      const m=j.meta||{};
-      showProg("识别完成",1,`${j.name} · 检出 ${m.fall_count} 次跌倒 · ${m.elapsed}s`);
-      activeJob=null; stopPoll();
-      await loadList(false); await select(j.name);
-      setTimeout(hideProg,2600);
-      return;
-    }
-    if(j.state==="error"){
-      showProg("处理失败",1,j.error||"未知错误");
-      activeJob=null; stopPoll(); setTimeout(hideProg,6000);
-    }
-  }catch(e){ /* 服务重启时静默 */ }
-}
-
-function stopPoll(){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } }
-
-function showProg(stage,frac,msg){
-  $("prog").style.display="block";
-  $("pstage").textContent=stage;
-  $("ppct").textContent=Math.round(frac*100)+"%";
-  $("pbar").style.width=Math.min(100,frac*100)+"%";
-  $("pmsg").textContent=msg||"";
-}
-function hideProg(){ $("prog").style.display="none"; }
-function fmtSize(n){ return n>1048576 ? (n/1048576).toFixed(1)+" MB" : Math.round(n/1024)+" KB"; }
-
-/* 拖拽上传 */
-let dragDepth=0;
-window.addEventListener("dragenter",e=>{e.preventDefault();dragDepth++;$("dropmask").classList.add("on");});
-window.addEventListener("dragover",e=>e.preventDefault());
-window.addEventListener("dragleave",e=>{dragDepth=Math.max(0,dragDepth-1); if(!dragDepth)$("dropmask").classList.remove("on");});
-window.addEventListener("drop",e=>{
-  e.preventDefault(); dragDepth=0; $("dropmask").classList.remove("on");
-  [...(e.dataTransfer.files||[])].filter(f=>f.type.startsWith("video/")||/\.(mp4|avi|mov|mkv|webm|m4v|flv)$/i.test(f.name))
-    .forEach(upload);
-});
-
-/* 验收数据面板：只读展示 acceptance/ 下的真实产物 */
-async function loadAcc(){
-  const box=$("accbody");
-  if(box.dataset.loaded) return;
-  box.dataset.loaded="1";
-  try{
-    const r=await fetch("api/acceptance"); const d=await r.json();
-    if(!d.ready){ box.innerHTML=`<div style="color:#ffb4a2">${d.hint||"验收数据未生成"}</div>`; return; }
-    const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-    const pct=v=> (v*100).toFixed(1)+"%";
-    let h="";
-    h+=`<div style="color:#8fa8c8;margin-bottom:8px">数据集：${esc(d.dataset)}　|　生成时间：${esc(d.generated_at)}　|　共 ${d.videos.length} 段 / ${d.frames_total} 帧</div>`;
-    h+=`<div style="margin-bottom:10px"><a href="${d.files.xlsx}" download>⤓ 下载 Excel（8 个工作表）</a>　
-        <a href="${d.files.frames}" download>⤓ 逐帧特征 CSV</a>　
-        <a href="${d.files.summary}" download>⤓ 视频汇总 CSV</a></div>`;
-    h+=`<div style="font-weight:600;margin:10px 0 4px">一、视频清单（标签来自官方逐帧 CSV）</div>`;
-    h+=`<table><thead><tr><th>编号</th><th>序列</th><th>类别</th><th>折</th><th>帧数</th><th>时长</th><th>姿态率</th><th>正常/跌倒/躺下 帧</th></tr></thead><tbody>`;
-    for(const v of d.videos){
-      h+=`<tr><td>${esc(v.video_id)}</td><td>${esc(v.seq)}</td><td>${esc(v.class)}</td><td>${esc(v.fold)}</td>
-          <td>${esc(v.frames)}</td><td>${esc(v.duration_s)}s</td><td>${pct(v.pose_rate)}</td>
-          <td>${esc(v.n_class_normal)} / ${esc(v.n_class_fall)} / ${esc(v.n_class_lying)}</td></tr>`;
-    }
-    h+=`</tbody></table>`;
-    h+=`<div style="font-weight:600;margin:14px 0 4px">二、模型训练结果（按视频分组 5 折，阈值固定 0.5）</div>`;
-    h+=`<table><thead><tr><th>模型</th><th>窗口</th><th>口径</th><th>Macro-F1</th><th>95% CI</th><th>准确率</th><th>跌倒召回</th><th>躺下→跌倒</th><th>参数</th><th>单窗推理</th></tr></thead><tbody>`;
-    for(const m of d.models){
-      const nested = m.cv === "nested";
-      h+=`<tr><td>${esc(m.name)}</td><td>${m.windows}</td>
-          <td>${nested?'<span class="yes">nested</span>':'<span style="color:#f2c94c">outer（偏乐观）</span>'}</td>
-          <td>${m.macro_f1.toFixed(4)}</td>
-          <td>${m.ci[0].toFixed(3)} ~ ${m.ci[1].toFixed(3)}</td><td>${pct(m.acc)}</td>
-          <td>${pct(m.fall_recall)}</td><td>${pct(m.lying_as_fall)}</td><td>${m.params}</td><td>${m.ms} ms</td></tr>`;
-    }
-    h+=`</tbody></table>`;
-    h+=`<div style="color:#7f95b3;font-size:11.5px;margin-top:6px">
-        口径说明：nested = 内层验证折选轮次、外层测试折只评一次（可信）；
-        outer = 旧口径，测试折参与早停选轮，指标偏乐观。本表读自
-        <code>acceptance/models_nested/</code>（缺失时退回 <code>acceptance/models/</code>）。</div>`;
-    if(d.rule&&d.rule.length){
-      h+=`<div style="font-weight:600;margin:14px 0 4px">三、规则系统在同一 10 段上的事件数（对照）</div>`;
-      h+=`<table><thead><tr><th>编号</th><th>序列</th><th>类别</th><th>事件数</th></tr></thead><tbody>`;
-      for(const x of d.rule){ h+=`<tr><td>${esc(x.video_id)}</td><td>${esc(x.seq)}</td><td>${esc(x.class)}</td><td>${x.n_events}</td></tr>`; }
-      h+=`</tbody></table>`;
-    }
-    if(d.frames_head&&d.frames_head.length){
-      const cols=["video_id","seq","frame_idx","t_sec","label_class3","aspect_pose","hip_y","torso_angle_deg","energy","fg_area_frac","vis_mean","n_valid"];
-      h+=`<div style="font-weight:600;margin:14px 0 4px">四、逐帧指标预览（前 ${d.frames_head.length} 行，完整数据见 Excel / CSV）</div>`;
-      h+=`<table><thead><tr>${cols.map(c=>`<th>${esc(d.frame_cols_zh[c]||c)}</th>`).join("")}</tr></thead><tbody>`;
-      for(const r of d.frames_head){ h+=`<tr>${cols.map(c=>`<td>${esc(r[c])}</td>`).join("")}</tr>`; }
-      h+=`</tbody></table>`;
-    }
-    h+=`<div style="color:#7f95b3;margin-top:10px;font-size:11.5px">选择标准：${esc(d.selection_rule)}　|　标签来源：${esc(d.label_source)}</div>`;
-    box.innerHTML=h;
-  }catch(e){ box.innerHTML=`<div style="color:#ffb4a2">加载失败：${e}</div>`; }
-}
-
-/* ================= 页面切换 ================= */
-let MODE="rule", MODELSTAT=null, EXP_LOADED=false;
-
-function setPage(p){
-  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));
-  document.querySelectorAll(".page").forEach(s=>s.classList.toggle("on",s.id==="pg-"+p));
-  if(p==="feat") drawAllCharts();
-  if(p==="exp") loadExperiments();
-  if(p==="data") loadAcc();
-  if(p==="home"){ loadModelStat(); updateHome(); }
-}
-document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>setPage(b.dataset.p));
-$("accbtn").onclick=()=>setPage("data");
-
-/* ================= 模型状态 ================= */
-async function loadModelStat(){
-  try{
-    const r=await fetch("api/models"); const j=await r.json();
-    MODELSTAT=j;
-    const box=$("modelstat");
-    const stBadge=s=>s==="ok"?`<span class="yes">● 已加载</span>`
-        :s==="missing"?`<span class="no">● 权重缺失</span>`
-        :s==="incompatible"?`<span class="no">● 配置不匹配</span>`
-        :`<span class="no">● 加载失败</span>`;
-    let h="";
-    for(const [k,v] of Object.entries(j.models)){
-      h+=`<div><b>${v.label}</b>　${stBadge(v.state)}
-          <div style="color:#7f95b3;font-size:11.5px;margin:2px 0 8px">
-          ${v.state==="ok"?`权重集 <code>${v.weights_set}</code> · 输入 ${v.expected_dim} 维 · 5 折集成`:`${v.reason}`}</div></div>`;
-    }
-    box.innerHTML=h;
-    // 不可用的模型按钮置灰，避免点了才报错
-    document.querySelectorAll("#modesel button").forEach(b=>{
-      const m=b.dataset.mode;
-      if(m==="rule") return;
-      const ok=j.models[m] && j.models[m].available;
-      b.disabled=!ok;
-      b.title=ok?`${j.models[m].weight_set_label||""}`:(j.models[m]?j.models[m].reason:"不可用");
-    });
-  }catch(e){ $("modelstat").textContent="模型状态读取失败："+e; }
-}
-
-/* ================= 检测模式 ================= */
-function setMode(m){
-  MODE=m;
-  document.querySelectorAll("#modesel button").forEach(b=>b.classList.toggle("on",b.dataset.mode===m));
-  updateModePanel();
-  renderVerdict();
-  updateHome();
-}
-document.querySelectorAll("#modesel button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-
-function dlOf(m){
-  if(!data||!data.dl) return null;
-  return data.dl[m] || null;
-}
-
-function curCount(){
-  if(MODE==="rule") return data?data.fall_count:0;
-  const r=dlOf(MODE);
-  return r&&r.events?r.events.length:0;
-}
-
-function updateHome(){
-  $("kModel").textContent = MODE==="rule"?"规则系统":MODE.toUpperCase();
-  $("kState").textContent = activeJob?"处理中":(data?"已加载":"待机");
-  $("kVideo").textContent = data?(data.name||"—"):"—";
-  $("kEvents").textContent = curCount();
-  $("kFps").textContent = data&&data.fps?data.fps:"—";
-  const r=MODE==="rule"?null:dlOf(MODE);
-  $("kProc").textContent = r&&r.ms_per_window?r.ms_per_window.toFixed(2)+" ms":"—";
-}
-
-function updateModePanel(){
-  const box=$("modestate"), mt=$("mtime"), warn=$("mwarn");
-  warn.innerHTML="";
-  if(MODE==="rule"){
-    box.innerHTML=`<b>规则系统</b>　五级串联判定，无可学习参数`;
-    mt.textContent=data?`事件 ${(data.events||[]).length} 次 · 门控否决 ${(data.rejected||[]).length} 次 · 事件日志见下方`:"—";
-    ["pn","pl","pf"].forEach(id=>$(id).style.width="0%");
-    ["pnv","plv","pfv"].forEach(id=>$(id).textContent="—");
-    $("probs").style.opacity=".35";
-    drawDlCurve();
-    return;
-  }
-  $("probs").style.opacity="1";
-  if(!data){ box.textContent="先选择或上传一段视频"; return; }
-  const r=dlOf(MODE);
-  if(!r){
-    box.innerHTML=`<b>${MODE.toUpperCase()}</b>　该视频尚未运行此模型
-      <div style="margin-top:6px"><button class="upbtn" id="runbtn">▶ 立即推理</button></div>`;
-    mt.textContent="";
-    const btn=$("runbtn"); if(btn) btn.onclick=()=>runInfer(MODE);
-    drawDlCurve();
-    return;
-  }
-  if(r.error){
-    box.innerHTML=`<b>${MODE.toUpperCase()}</b>　<span class="no">推理失败</span><div style="color:#ff9b9b;font-size:11.5px;margin-top:4px">${r.error}</div>`;
-    return;
-  }
-  box.innerHTML=`<b>${MODE.toUpperCase()}</b>　五折集成 · 窗口 ${r.win}s / 步长 ${r.stride}s<br>
-     窗口数 ${r.n_windows} · 报警阈值 p≥${r.thr} · 姿态检出率 ${(100*r.pose_rate).toFixed(0)}%`;
-  mt.textContent=`单窗推理 ${r.ms_per_window} ms · 特征 ${r.feature_dim} 维 · 事件 ${(r.events||[]).length} 次`;
-  if(r.warn_pose) warn.innerHTML=`<div class="warnbox">⚠ ${r.warn_pose}</div>`;
-  else if(r.warn) warn.innerHTML=`<div class="warnbox">⚠ ${r.warn}</div>`;
-  drawDlCurve();
-}
-
-async function runInfer(m){
-  if(!data) return;
-  try{
-    showProg("提交推理…",0.05,`${data.name} · ${m.toUpperCase()}`);
-    const r=await fetch("api/infer",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({name:data.name, model:m})});
-    const j=await r.json();
-    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
-    activeJob=j.job; startPoll();
-  }catch(e){ showProg("推理失败",1,String(e)); setTimeout(hideProg,4000); }
-}
-
-/* 窗口定位：times 是窗口**结束**时刻，取最后一个 ≤ t 的窗口 */
-function windowAt(t){
-  const r=dlOf(MODE); if(!r||!r.times||!r.times.length) return null;
-  let lo=0, hi=r.times.length-1, ans=0;
-  while(lo<=hi){ const m=(lo+hi)>>1; if(r.times[m]<=t+1e-6){ans=m;lo=m+1;} else hi=m-1; }
-  return ans;
-}
-
-function updateProbs(t){
-  const r=MODE==="rule"?null:dlOf(MODE);
-  if(!r||!r.probs||!r.probs.length){
-    ["pn","pl","pf"].forEach(id=>$(id).style.width="0%");
-    ["pnv","plv","pfv"].forEach(id=>$(id).textContent="—");
-    return;
-  }
-  const i=windowAt(t), p=r.probs[i];
-  const set=(bid,vid,v)=>{ $(bid).style.width=(v*100).toFixed(1)+"%";
-                           $(vid).textContent=v.toFixed(3); };
-  set("pn","pnv",p[0]); set("pl","plv",p[2]); set("pf","pfv",p[1]);
-
-  // 实时状态大字改为「该窗口的模型预测」，而不是规则系统的动作段
-  // 注意索引顺序与后端一致：0=正常, 1=跌倒, 2=主动躺下
-  const cls=[0,1,2].reduce((a,b)=>p[b]>p[a]?b:a,0);
-  const names=["正常活动","跌倒","主动躺下"];
-  const colors=["var(--stand)","var(--down)","var(--tilt)"];
-  $("st").textContent=names[cls]; $("st").style.color=colors[cls];
-  const inEv=(r.events||[]).some(e=>t>=e.t_start-0.01&&t<=e.t_end+0.01);
-  $("badge").innerHTML=inEv?`<span class="fall-badge">⚠ ${MODE.toUpperCase()} 报警区间</span>`:
-    (r.warn_pose?`<span class="fall-badge" style="background:rgba(242,153,74,.14);color:#ffcf7a;border-color:rgba(242,153,74,.5)">⚠ 姿态输入不足</span>`:"");
-}
-
-/* ================= 特征曲线 ================= */
-function drawChart(cid, lid, key, fmt, thr, forcedMax){
-  const cv=$(cid); if(!cv) return;
-  const W=cv.clientWidth||600, H=150, dpr=window.devicePixelRatio||1;
-  cv.width=W*dpr; cv.height=H*dpr; cv.style.height=H+"px";
-  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
-  const pad={l:38,r:8,t:10,b:16}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
-  g.strokeStyle="#1d2739"; g.lineWidth=1; g.font="10px Consolas"; g.fillStyle="#5f7695";
-  const vals=(frames||[]).map(f=>f[key]).filter(v=>v!=null&&isFinite(v));
-  if(!vals.length){ $(lid).textContent="—"; g.fillText("无数据",pad.l+4,pad.t+14); return; }
-  const vmax=forcedMax||Math.max(...vals)*1.15||1;
-  for(let i=0;i<=4;i++){
-    const y=pad.t+ih*i/4;
-    g.beginPath(); g.moveTo(pad.l,y); g.lineTo(pad.l+iw,y); g.stroke();
-    g.fillText((vmax*(1-i/4)).toFixed(vmax<2?2:1), 2, y+3);
-  }
-  const xs=t=>pad.l+(t/dur)*iw, ys=v=>pad.t+ih*(1-Math.min(1,v/vmax));
-  if(thr!=null){
-    g.strokeStyle="rgba(242,201,76,.5)"; g.setLineDash([4,4]);
-    g.beginPath(); g.moveTo(pad.l,ys(thr)); g.lineTo(pad.l+iw,ys(thr)); g.stroke();
-    g.setLineDash([]);
-  }
-  g.strokeStyle="#4c9aff"; g.lineWidth=1.6; g.beginPath();
-  let started=false;
-  (frames||[]).forEach(f=>{
-    const v=f[key];
-    if(v==null||!isFinite(v)){ started=false; return; }
-    const x=xs(f.t), y=ys(v);
-    if(!started){ g.moveTo(x,y); started=true; } else g.lineTo(x,y);
-  });
-  g.stroke();
-  g.strokeStyle="rgba(235,87,87,.85)"; g.lineWidth=1.2;
-  (data.events||[]).forEach(e=>{ const x=xs(e.t); g.beginPath(); g.moveTo(x,pad.t); g.lineTo(x,H-pad.b); g.stroke(); });
-  g.fillStyle="#5f7695"; g.fillText("0s", pad.l, H-4);
-  g.fillText(dur.toFixed(1)+"s", W-pad.r-30, H-4);
-  const mx=Math.max(...vals);
-  $(lid).textContent="峰 "+fmt(mx);
-}
-
-function drawAllCharts(){
-  if(!frames||!frames.length){
-    ["l1","l2","l3","l4","l5","l6"].forEach(id=>$(id).textContent="—"); return;
-  }
-  drawChart("c1","l1","asp", v=>v.toFixed(2), 1.25, 3.2);
-  drawChart("c2","l2","hip", v=>v.toFixed(3), null, 1.0);
-  drawChart("c3","l3","ang", v=>v.toFixed(0)+"°", null, 90);
-  drawChart("c4","l4","energy", v=>v.toFixed(2), 0.5, 1.5);
-  drawChart("c5","l5","cy", v=>v.toFixed(3), null, 1.0);
-  drawChart("c6","l6","v", v=>v.toFixed(3), null, null);
-  renderFeatTable();
-}
-
-function renderFeatTable(){
-  let f=frameAt(v.currentTime||0); if(!f) return;
-  // 当前帧某指标为空（该帧没检到姿态）时，回退到最近 30 帧内的上一个有效值，
-  // 否则整张表全是「—」，看起来像坏了
-  const pick=(k)=>{
-    if(f[k]!=null&&isFinite(f[k])) return f[k];
-    const i=frames.indexOf(f);
-    for(let j=i-1;j>=Math.max(0,i-30);j--){
-      const val=frames[j][k];
-      if(val!=null&&isFinite(val)) return val;
-    }
-    return null;
-  };
-  const g=(k,d)=>pick(k)!=null?pick(k).toFixed(d):"—";
-  const rows=[
-    ["人体框宽高比", g("asp",3), ">1.25 判横躺（规则）", "间接"],
-    ["髋部高度", g("hip",3), "越大越低，下坠信号", "是"],
-    ["躯干与竖直夹角", pick("ang")!=null?g("ang",1)+"°":"—", "0°=直立，90°=水平", "否"],
-    ["帧差运动能量", g("energy",3), ">0.5 且持续 6 帧才解锁", "否"],
-    ["人体中心 y", g("cy",3), "整体下坠方向", "间接"],
-    ["归一化速度", g("v",3), "相邻帧中心位移 × fps", "间接"],
-  ];
-  $("feattab").innerHTML=rows.map(r=>
-    `<tr><td>${r[0]}</td><td class="t">${r[1]}</td><td style="color:#a9bcd6">${r[2]}</td>
-     <td>${r[3]==="是"?'<span class="yes">是</span>':r[3]==="间接"?'<span style="color:#f2c94c">间接</span>':'<span style="color:#7f95b3">否</span>'}</td></tr>`).join("");
-}
-
-/* 深度模型概率曲线 */
-function drawDlCurve(){
-  const box=$("dlcurvebox");
-  if(MODE==="rule"){ box.innerHTML='<span style="color:#7f95b3">切换到 MLP 或 TCN 后显示</span>'; return; }
-  const r=dlOf(MODE);
-  if(!r||!r.probs||!r.probs.length){ box.innerHTML='<span style="color:#7f95b3">该视频尚未运行此模型</span>'; return; }
-  box.innerHTML=`<div class="lg" style="font-size:11px;color:#63799a;margin-bottom:6px">
-      纵轴 = 三分类概率　横轴 = 窗口结束时刻（秒）　红色竖线 = 报警事件　阈值 p≥${r.thr}</div>
-    <canvas id="cdl" height="170"></canvas><div id="lcdl"></div>`;
-  const cv=$("cdl"), W=cv.clientWidth||600, H=170, dpr=window.devicePixelRatio||1;
-  cv.width=W*dpr; cv.height=H*dpr; cv.style.height=H+"px";
-  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
-  const pad={l:34,r:8,t:10,b:18}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
-  g.strokeStyle="#1d2739"; g.font="10px Consolas"; g.fillStyle="#5f7695";
-  for(let i=0;i<=4;i++){ const y=pad.t+ih*i/4;
-    g.beginPath(); g.moveTo(pad.l,y); g.lineTo(pad.l+iw,y); g.stroke();
-    g.fillText((1-i/4).toFixed(1),2,y+3); }
-  const tmax=r.times[r.times.length-1]||1;
-  const xs=t=>pad.l+(t/tmax)*iw, ys=v=>pad.t+ih*(1-v);
-  const series=[["p_normal","#38c172",0],["p_fall","#eb5757",1],["p_lying","#f2c94c",2]];
-  series.forEach(([name,color,idx])=>{
-    g.strokeStyle=color; g.lineWidth=1.8; g.beginPath();
-    r.probs.forEach((p,i)=>{ const x=xs(r.times[i]), y=ys(p[idx]);
-      i?g.lineTo(x,y):g.moveTo(x,y); });
-    g.stroke();
-  });
-  g.strokeStyle="rgba(255,255,255,.35)"; g.setLineDash([3,3]);
-  g.beginPath(); g.moveTo(pad.l,ys(r.thr)); g.lineTo(pad.l+iw,ys(r.thr)); g.stroke(); g.setLineDash([]);
-  g.strokeStyle="rgba(235,87,87,.9)"; g.lineWidth=1.2;
-  (r.events||[]).forEach(e=>{ const x=xs(e.t_start); g.beginPath();
-    g.moveTo(x,pad.t); g.lineTo(x,H-pad.b); g.stroke(); });
-  g.fillStyle="#5f7695"; g.fillText("0s",pad.l,H-4); g.fillText(tmax.toFixed(1)+"s",W-pad.r-34,H-4);
-  $("lcdl").innerHTML=`<div class="legend" style="margin-top:6px">
-      <span><i style="background:#38c172"></i>正常活动</span>
-      <span><i style="background:#eb5757"></i>跌倒</span>
-      <span><i style="background:#f2c94c"></i>主动躺下</span>
-      ${(r.events||[]).map(e=>`<span style="color:#ff9b9b">报警 ${e.t_start}–${e.t_end}s（峰值 ${e.peak_prob}）</span>`).join("")}
-    </div>`;
-}
-
-/* ================= 模型实验页 ================= */
-async function loadExperiments(){
-  if(EXP_LOADED) return;
-  EXP_LOADED=true;
-  const box=$("expbody");
-  try{
-    const r=await fetch("api/experiments"); const d=await r.json();
-    if(!r.ok){ box.innerHTML=`<div style="color:#ffb4a2">${d.error||"无档案"}</div>`; return; }
-    const pct=v=>(v==null?"—":(v*100).toFixed(1)+"%");
-    const f4=v=>(v==null?"—":v.toFixed(4));
-    let h=`<div style="color:#8fa8c8;margin-bottom:10px">
-      档案生成：${d.generated_at}　|　共 ${d.records.length} 条真实运行记录</div>
-      <div style="background:rgba(242,201,76,.10);border:1px solid rgba(242,201,76,.4);
-                  border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;line-height:1.8;color:#ffcf7a">
-      <b>两种口径必须分开看</b>　
-      <code>nested</code>：内层验证折选轮次，外层测试折只在最后评一次（可信）。　
-      <code>outer</code>：旧口径，外层测试折参与早停选轮，<b>指标偏乐观</b>，仅用于追溯。
-      </div>`;
-
-    const groups={};
-    d.records.forEach(x=>{ (groups[x.subset]=groups[x.subset]||[]).push(x); });
-    for(const [subset,rows] of Object.entries(groups)){
-      h+=`<div style="font-weight:600;margin:16px 0 6px">${subset}</div>`;
-      h+=`<table><thead><tr><th>模型</th><th>窗口</th><th>口径</th><th>Macro-F1</th><th>95% CI</th>
-          <th>准确率</th><th>跌倒 P / R</th><th>主动躺下→跌倒</th><th>参数</th><th>单窗</th></tr></thead><tbody>`;
-      rows.forEach(x=>{
-        const warn=x.cv!=="nested";
-        h+=`<tr${warn?' style="opacity:.72"':''}>
-          <td>${(x.model||"").toUpperCase()}</td><td>${x.win}s<span style="color:#63799a">（${x.windows} 窗）</span></td>
-          <td>${x.cv==="nested"?'<span class="yes">nested</span>':'<span style="color:#f2c94c">outer（偏乐观）</span>'}</td>
-          <td><b>${f4(x.macro_f1)}</b></td>
-          <td>${x.ci95[0]==null?"—":x.ci95[0].toFixed(3)+" ~ "+x.ci95[1].toFixed(3)}</td>
-          <td>${pct(x.accuracy)}</td>
-          <td>${pct(x.fall.precision)} / ${pct(x.fall.recall)}</td>
-          <td>${pct(x.lying_false_fall)}</td>
-          <td>${x.params?x.params.toLocaleString():"—"}</td>
-          <td>${x.ms_per_window!=null?x.ms_per_window.toFixed(2)+" ms":"—"}</td></tr>`;
-      });
-      h+=`</tbody></table>`;
-    }
-
-    // 混淆矩阵（取第一条 nested 记录各一个）
-    const picks={};
-    d.records.filter(x=>x.cv==="nested"&&x.confusion).forEach(x=>{ picks[x.model]=x; });
-    if(Object.keys(picks).length){
-      h+=`<div style="font-weight:600;margin:18px 0 6px">混淆矩阵（nested 口径，行=真实，列=预测）</div>`;
-      h+=`<div style="display:flex;gap:18px;flex-wrap:wrap">`;
-      const names=["正常","跌倒","躺下"];
-      Object.entries(picks).forEach(([m,x])=>{
-        h+=`<div><div style="font-size:12px;color:#8fa8c8;margin-bottom:4px">${m.toUpperCase()}</div>
-          <table style="width:auto"><thead><tr><th></th>${names.map(n=>`<th>${n}</th>`).join("")}</tr></thead><tbody>`;
-        x.confusion.forEach((row,i)=>{
-          h+=`<tr><td style="color:#8fa8c8">${names[i]}</td>`+
-             row.map((v,j)=>`<td style="text-align:center;${i===j?"color:#7fd6a0;font-weight:700":v?"color:#ff9b9b":""}">${v}</td>`).join("")+`</tr>`;
-        });
-        h+=`</tbody></table></div>`;
-      });
-      h+=`</div>`;
-    }
-
-    h+=`<div style="margin-top:16px;color:#7f95b3;font-size:11.5px;line-height:1.8">
-      网页「视频检测」页的实时推理用的是 <code>acceptance/models_nested/</code> 五折权重，
-      与上表 nested 行同源；它<b>不是</b>把 off-line OOF 结果贴上来，每次都是真实前向计算。</div>`;
-    box.innerHTML=h;
-  }catch(e){ box.innerHTML=`<div style="color:#ffb4a2">加载失败：${e}</div>`; }
-}
-
-/* 启动 */
-async function applyHash(){
-  const h=(location.hash||"").replace(/^#/,"");
-  if(!h) return;
-  const [pg,mode,vid]=h.split(",");
-  if(vid){ try{ await select(decodeURIComponent(vid)); }catch(e){} }
-  if(mode) setMode(mode);
-  if(pg) setPage(pg);
-}
-(async()=>{
-  await loadModelStat();
-  await loadList(true);
-  if(!LIST.length){ $("st").textContent="—"; }
-  updateHome();
-  await applyHash();
-  tick();
-  // 有历史任务未完成时自动续接
-  try{
-    const r=await fetch("api/jobs"); const j=await r.json();
-    const act=(j.jobs||[]).find(x=>x.state==="running"||x.state==="queued");
-    if(act){ activeJob=act.id; startPoll(); }
-  }catch(e){}
-})();
-</script>
+<script src="assets/js/core.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/detect.js"></script>
+<script src="assets/js/pages.js"></script>
+<script src="assets/js/boot.js"></script>
 </body>
 </html>
