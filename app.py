@@ -196,14 +196,23 @@ def acceptance_payload():
 
     models = []
     for sub, label in (("mlp", "MLP（1.0s 窗）"), ("tcn", "TCN（1.0s 窗）")):
-        p = os.path.join(ACC_DIR, "models", sub, "metrics.json")
-        if not os.path.isfile(p):
+        # 与 dl/registry 同序：优先 models_nested（可信），没有再退回 models（历史 outer）
+        got = None
+        for set_name in ("models_nested", "models"):
+            p = os.path.join(ACC_DIR, set_name, sub, "metrics.json")
+            if os.path.isfile(p):
+                got = (set_name, p)
+                break
+        if not got:
             continue
+        set_name, p = got
         with open(p, encoding="utf-8") as f:
             m = json.load(f)
         ci = m.get("macro_f1_ci95") or [0, 0]
         models.append({
             "name": label, "windows": m["windows"],
+            "weights_set": set_name,
+            "cv": (m.get("config") or {}).get("cv", "outer"),
             "macro_f1": round(m["overall"]["macro_f1"], 4),
             "ci": [round(ci[0], 4), round(ci[1], 4)],
             "acc": round(m["overall"]["accuracy"], 4),

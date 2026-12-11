@@ -710,13 +710,20 @@ async function loadAcc(){
     }
     h+=`</tbody></table>`;
     h+=`<div style="font-weight:600;margin:14px 0 4px">二、模型训练结果（按视频分组 5 折，阈值固定 0.5）</div>`;
-    h+=`<table><thead><tr><th>模型</th><th>窗口</th><th>Macro-F1</th><th>95% CI</th><th>准确率</th><th>跌倒召回</th><th>躺下→跌倒</th><th>参数</th><th>单窗推理</th></tr></thead><tbody>`;
+    h+=`<table><thead><tr><th>模型</th><th>窗口</th><th>口径</th><th>Macro-F1</th><th>95% CI</th><th>准确率</th><th>跌倒召回</th><th>躺下→跌倒</th><th>参数</th><th>单窗推理</th></tr></thead><tbody>`;
     for(const m of d.models){
-      h+=`<tr><td>${esc(m.name)}</td><td>${m.windows}</td><td>${m.macro_f1.toFixed(4)}</td>
+      const nested = m.cv === "nested";
+      h+=`<tr><td>${esc(m.name)}</td><td>${m.windows}</td>
+          <td>${nested?'<span class="yes">nested</span>':'<span style="color:#f2c94c">outer（偏乐观）</span>'}</td>
+          <td>${m.macro_f1.toFixed(4)}</td>
           <td>${m.ci[0].toFixed(3)} ~ ${m.ci[1].toFixed(3)}</td><td>${pct(m.acc)}</td>
           <td>${pct(m.fall_recall)}</td><td>${pct(m.lying_as_fall)}</td><td>${m.params}</td><td>${m.ms} ms</td></tr>`;
     }
     h+=`</tbody></table>`;
+    h+=`<div style="color:#7f95b3;font-size:11.5px;margin-top:6px">
+        口径说明：nested = 内层验证折选轮次、外层测试折只评一次（可信）；
+        outer = 旧口径，测试折参与早停选轮，指标偏乐观。本表读自
+        <code>acceptance/models_nested/</code>（缺失时退回 <code>acceptance/models/</code>）。</div>`;
     if(d.rule&&d.rule.length){
       h+=`<div style="font-weight:600;margin:14px 0 4px">三、规则系统在同一 10 段上的事件数（对照）</div>`;
       h+=`<table><thead><tr><th>编号</th><th>序列</th><th>类别</th><th>事件数</th></tr></thead><tbody>`;
