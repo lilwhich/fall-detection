@@ -1,0 +1,597 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-11 13:24:13",
+  "project": "fall-detection",
+  "purpose": "区分「原始骨架 / 神经网络输入 / Excel 展示特征」三层，避免把 26 列当成模型输入",
+  "raw_skeleton": {
+    "source": "MediaPipe Pose (model_complexity=1, min_detection_confidence=0.3)",
+    "points": 33,
+    "channels_per_point": [
+      "x",
+      "y",
+      "visibility"
+    ],
+    "raw_shape": "(T, 33, 3)",
+    "visibility_threshold": 0.3
+  },
+  "model_input": {
+    "dim": 235,
+    "formula": "7 通道 × 33 点 + 4 全局量 = 235",
+    "mode": "rich",
+    "channels": [
+      {
+        "index": 0,
+        "channel": "x",
+        "name_zh": "画面归一化 x 坐标",
+        "unit": "归一化(0~1)",
+        "note": "直接取 MediaPipe 输出，缺失为 NaN",
+        "layout": "第 0~32 维 = x@0 … x@32（点序见 pose33）"
+      },
+      {
+        "index": 1,
+        "channel": "y",
+        "name_zh": "画面归一化 y 坐标",
+        "unit": "归一化(0~1)",
+        "note": "直接取 MediaPipe 输出，缺失为 NaN",
+        "layout": "第 33~65 维 = y@0 … y@32（点序见 pose33）"
+      },
+      {
+        "index": 2,
+        "channel": "vis",
+        "name_zh": "关键点可见度",
+        "unit": "0~1",
+        "note": "低于 0.3 视为无效（与 dump_kp.py 一致）",
+        "layout": "第 66~98 维 = vis@0 … vis@32（点序见 pose33）"
+      },
+      {
+        "index": 3,
+        "channel": "vx",
+        "name_zh": "x 一阶差分 × fps",
+        "unit": "归一化/秒",
+        "note": "因果：只用 t 与 t-1",
+        "layout": "第 99~131 维 = vx@0 … vx@32（点序见 pose33）"
+      },
+      {
+        "index": 4,
+        "channel": "vy",
+        "name_zh": "y 一阶差分 × fps",
+        "unit": "归一化/秒",
+        "note": "因果：只用 t 与 t-1",
+        "layout": "第 132~164 维 = vy@0 … vy@32（点序见 pose33）"
+      },
+      {
+        "index": 5,
+        "channel": "nx",
+        "name_zh": "相对髋中心的 x / 躯干长",
+        "unit": "无量纲",
+        "note": "跨尺度一致；髋缺失时退化到有效点均值",
+        "layout": "第 165~197 维 = nx@0 … nx@32（点序见 pose33）"
+      },
+      {
+        "index": 6,
+        "channel": "ny",
+        "name_zh": "相对髋中心的 y / 躯干长",
+        "unit": "无量纲",
+        "note": "同上",
+        "layout": "第 198~230 维 = ny@0 … ny@32（点序见 pose33）"
+      }
+    ],
+    "layout": "展平顺序：c0@0..c0@32, c1@0..c1@32, …, 最后 4 维为全局量",
+    "pose33": [
+      {
+        "index": 0,
+        "name": "nose"
+      },
+      {
+        "index": 1,
+        "name": "left_eye_inner"
+      },
+      {
+        "index": 2,
+        "name": "left_eye"
+      },
+      {
+        "index": 3,
+        "name": "left_eye_outer"
+      },
+      {
+        "index": 4,
+        "name": "right_eye_inner"
+      },
+      {
+        "index": 5,
+        "name": "right_eye"
+      },
+      {
+        "index": 6,
+        "name": "right_eye_outer"
+      },
+      {
+        "index": 7,
+        "name": "left_ear"
+      },
+      {
+        "index": 8,
+        "name": "right_ear"
+      },
+      {
+        "index": 9,
+        "name": "mouth_left"
+      },
+      {
+        "index": 10,
+        "name": "mouth_right"
+      },
+      {
+        "index": 11,
+        "name": "left_shoulder"
+      },
+      {
+        "index": 12,
+        "name": "right_shoulder"
+      },
+      {
+        "index": 13,
+        "name": "left_elbow"
+      },
+      {
+        "index": 14,
+        "name": "right_elbow"
+      },
+      {
+        "index": 15,
+        "name": "left_wrist"
+      },
+      {
+        "index": 16,
+        "name": "right_wrist"
+      },
+      {
+        "index": 17,
+        "name": "left_pinky"
+      },
+      {
+        "index": 18,
+        "name": "right_pinky"
+      },
+      {
+        "index": 19,
+        "name": "left_index"
+      },
+      {
+        "index": 20,
+        "name": "right_index"
+      },
+      {
+        "index": 21,
+        "name": "left_thumb"
+      },
+      {
+        "index": 22,
+        "name": "right_thumb"
+      },
+      {
+        "index": 23,
+        "name": "left_hip"
+      },
+      {
+        "index": 24,
+        "name": "right_hip"
+      },
+      {
+        "index": 25,
+        "name": "left_knee"
+      },
+      {
+        "index": 26,
+        "name": "right_knee"
+      },
+      {
+        "index": 27,
+        "name": "left_ankle"
+      },
+      {
+        "index": 28,
+        "name": "right_ankle"
+      },
+      {
+        "index": 29,
+        "name": "left_heel"
+      },
+      {
+        "index": 30,
+        "name": "right_heel"
+      },
+      {
+        "index": 31,
+        "name": "left_foot_index"
+      },
+      {
+        "index": 32,
+        "name": "right_foot_index"
+      }
+    ],
+    "globals": [
+      {
+        "index": 231,
+        "name": "hip_y",
+        "name_zh": "髋中心 y 坐标",
+        "unit": "归一化(0~1)",
+        "note": "整体下坠信息，避免只给相对坐标时被抹掉"
+      },
+      {
+        "index": 232,
+        "name": "torso_len",
+        "name_zh": "躯干长（肩中点→髋中点）",
+        "unit": "归一化",
+        "note": "尺度归一化基准；缺失退化为有效点包围盒高度"
+      },
+      {
+        "index": 233,
+        "name": "n_valid",
+        "name_zh": "有效关键点数",
+        "unit": "个(0~33)",
+        "note": "可见度>0.3 且坐标有限的点数"
+      },
+      {
+        "index": 234,
+        "name": "vis_mean",
+        "name_zh": "平均可见度",
+        "unit": "0~1",
+        "note": "33 点 visibility 均值，反映整体检出质量"
+      }
+    ],
+    "normalization": {
+      "method": "逐维标准化 (x - mu) / sd",
+      "mu_sd_source": "只用训练折（按原始视频分组）统计，存在 fold{k}_norm.npz",
+      "nan_policy": "标准化后 NaN→0，并由有效掩码告知模型该点缺失",
+      "leakage_guard": "测试折的统计量从不参与 mu/sd 计算"
+    },
+    "window": {
+      "length_sec": 1.0,
+      "stride_sec": 0.25,
+      "frame_rule": "W = round(win × fps)，按**秒**而不是按固定帧数",
+      "fps_note": "25fps → W=25（1.0s）；30fps → W=30（1.0s）；两者时间跨度相同",
+      "causality": "窗口 = [t-W+1, t]，不含任何未来帧；标签取窗末帧",
+      "label_policy": "窗末帧标签为 -2（无标注）时丢弃该窗口"
+    },
+    "classes": {
+      "0": "normal",
+      "1": "fall",
+      "2": "intentional_lying"
+    }
+  },
+  "display_features": {
+    "file": "acceptance/frames_acceptance.csv",
+    "columns": 26,
+    "rows": 1841,
+    "items": [
+      {
+        "column": "video_id",
+        "name_zh": "视频编号",
+        "unit": "-",
+        "definition": "交付用编号 V01~V10",
+        "example": "V01",
+        "in_model": "否",
+        "in_model_note": "元信息",
+        "in_rule": false,
+        "role": "元信息"
+      },
+      {
+        "column": "seq",
+        "name_zh": "原始序列名",
+        "unit": "-",
+        "definition": "URFD 数据集中的文件名（不含扩展名）",
+        "example": "fall-20-cam0",
+        "in_model": "否",
+        "in_model_note": "元信息",
+        "in_rule": false,
+        "role": "元信息"
+      },
+      {
+        "column": "fps",
+        "name_zh": "帧率",
+        "unit": "fps",
+        "definition": "OpenCV CAP_PROP_FPS 读取的原始帧率",
+        "example": "30.0",
+        "in_model": "否",
+        "in_model_note": "窗口按秒换算用",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "frame_idx",
+        "name_zh": "帧序号",
+        "unit": "-",
+        "definition": "从 0 开始，按原始帧序，不重采样",
+        "example": "0",
+        "in_model": "否",
+        "in_model_note": "元信息",
+        "in_rule": false,
+        "role": "元信息"
+      },
+      {
+        "column": "t_sec",
+        "name_zh": "时间戳",
+        "unit": "s",
+        "definition": "frame_idx / fps",
+        "example": "0.000",
+        "in_model": "否",
+        "in_model_note": "元信息",
+        "in_rule": false,
+        "role": "元信息"
+      },
+      {
+        "column": "label_raw",
+        "name_zh": "官方逐帧标签",
+        "unit": "-",
+        "definition": "URFD 官方 CSV：-1 跌倒前、0 倒地过程、1 倒地后；-2 表示该帧无标注（不猜）",
+        "example": "-1",
+        "in_model": "否",
+        "in_model_note": "标签溯源，不做输入",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "label_zh",
+        "name_zh": "标签中文含义",
+        "unit": "-",
+        "definition": "label_raw 的中文解释",
+        "example": "跌倒前/正常",
+        "in_model": "否",
+        "in_model_note": "展示",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "label_class3",
+        "name_zh": "三分类标签",
+        "unit": "-",
+        "definition": "训练用标签：-1→正常；跌倒段 0/1→跌倒；ADL 段 1→主动躺下；ADL 段 0 与无标注帧→不可用（不参与训练）",
+        "example": "正常",
+        "in_model": "否",
+        "in_model_note": "监督目标（训练的 y），不是模型输入",
+        "in_rule": false,
+        "role": "监督目标"
+      },
+      {
+        "column": "label_source",
+        "name_zh": "标签来源",
+        "unit": "-",
+        "definition": "官方逐帧标注 CSV 文件名，可追溯",
+        "example": "urfall-cam0-falls.csv",
+        "in_model": "否",
+        "in_model_note": "标签溯源",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "pose_ok",
+        "name_zh": "该帧是否检出姿态",
+        "unit": "0/1",
+        "definition": "MediaPipe Pose 该帧是否返回 33 点",
+        "example": "1",
+        "in_model": "间接",
+        "in_model_note": "决定 vis 通道与 n_valid 的取值",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "aspect_pose",
+        "name_zh": "人体宽高比（骨架）",
+        "unit": "-",
+        "definition": "可见度>0.3 的关键点包围盒 宽/高；>1.25 触发规则系统形态越界",
+        "example": "0.62",
+        "in_model": "否",
+        "in_model_note": "仅规则 A 路；模型无宽高比通道",
+        "in_rule": true,
+        "role": "规则判定"
+      },
+      {
+        "column": "aspect_fg",
+        "name_zh": "前景框宽高比",
+        "unit": "-",
+        "definition": "MOG2 最大前景连通域包围盒 宽/高",
+        "example": "0.71",
+        "in_model": "否",
+        "in_model_note": "仅规则 B 路；模型不用前景",
+        "in_rule": true,
+        "role": "规则判定"
+      },
+      {
+        "column": "fg_area_frac",
+        "name_zh": "前景面积占比",
+        "unit": "-",
+        "definition": "MOG2 最大前景框面积 / 画面面积",
+        "example": "0.0124",
+        "in_model": "否",
+        "in_model_note": "仅规则 B2 兜底；模型不用前景",
+        "in_rule": true,
+        "role": "规则判定"
+      },
+      {
+        "column": "hip_x",
+        "name_zh": "髋部中心 x",
+        "unit": "归一化",
+        "definition": "左右髋(23,24)中点，相对画面宽",
+        "example": "0.512",
+        "in_model": "间接",
+        "in_model_note": "作为 nx/ny 的归一化中心（不单独入模）",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "hip_y",
+        "name_zh": "髋部中心 y",
+        "unit": "归一化",
+        "definition": "左右髋(23,24)中点，相对画面高；下坠的关键观测量",
+        "example": "0.734",
+        "in_model": "是",
+        "in_model_note": "全局量 hip_y",
+        "in_rule": true,
+        "role": "规则判定"
+      },
+      {
+        "column": "sho_x",
+        "name_zh": "肩部中心 x",
+        "unit": "归一化",
+        "definition": "左右肩(11,12)中点",
+        "example": "0.508",
+        "in_model": "间接",
+        "in_model_note": "x@11、x@12",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "sho_y",
+        "name_zh": "肩部中心 y",
+        "unit": "归一化",
+        "definition": "左右肩(11,12)中点",
+        "example": "0.412",
+        "in_model": "间接",
+        "in_model_note": "y@11、y@12",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "torso_angle_deg",
+        "name_zh": "躯干倾角",
+        "unit": "度",
+        "definition": "肩→髋向量与竖直方向的夹角，0=直立，90=水平",
+        "example": "12.4",
+        "in_model": "否",
+        "in_model_note": "由肩髋派生；模型无角度通道",
+        "in_rule": true,
+        "role": "规则判定"
+      },
+      {
+        "column": "torso_len_px",
+        "name_zh": "躯干长度",
+        "unit": "像素",
+        "definition": "肩中点→髋中点距离 × 画面宽；反映人体在画面中的尺度",
+        "example": "53.1",
+        "in_model": "间接",
+        "in_model_note": "全局量 torso_len（归一化单位，非像素）",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "center_x",
+        "name_zh": "人体中心 x",
+        "unit": "归一化",
+        "definition": "可见度>0.3 关键点的 x 均值",
+        "example": "0.505",
+        "in_model": "否",
+        "in_model_note": "仅展示",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "center_y",
+        "name_zh": "人体中心 y",
+        "unit": "归一化",
+        "definition": "可见度>0.3 关键点的 y 均值",
+        "example": "0.601",
+        "in_model": "否",
+        "in_model_note": "下坠由全局量 hip_y 表达",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "disp_px",
+        "name_zh": "逐帧中心位移",
+        "unit": "像素",
+        "definition": "本帧与上一帧人体中心的欧氏距离；首帧为 0",
+        "example": "1.42",
+        "in_model": "否",
+        "in_model_note": "模型用逐点 vx/vy（每秒变化）",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "speed_norm_ps",
+        "name_zh": "归一化运动速度",
+        "unit": "/秒",
+        "definition": "逐帧中心位移（归一化） × fps",
+        "example": "0.043",
+        "in_model": "间接",
+        "in_model_note": "与 vx/vy 同源，speed 通道仅在 full 模式下启用",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "energy",
+        "name_zh": "帧差运动能量",
+        "unit": "灰度级/帧",
+        "definition": "320×240 灰度 → 5×5 高斯 → 与上一帧逐像素绝对差均值；首帧为 0",
+        "example": "0.183",
+        "in_model": "否",
+        "in_model_note": "仅规则 C 路能量门控",
+        "in_rule": true,
+        "role": "规则判定"
+      },
+      {
+        "column": "vis_mean",
+        "name_zh": "平均关键点可见度",
+        "unit": "-",
+        "definition": "33 点 visibility 的均值",
+        "example": "0.786",
+        "in_model": "是",
+        "in_model_note": "全局量 vis_mean",
+        "in_rule": false,
+        "role": "展示指标"
+      },
+      {
+        "column": "n_valid",
+        "name_zh": "有效关键点数",
+        "unit": "个",
+        "definition": "visibility>0.3 的关键点个数（满值 33）",
+        "example": "33",
+        "in_model": "是",
+        "in_model_note": "全局量 n_valid",
+        "in_rule": false,
+        "role": "展示指标"
+      }
+    ],
+    "legend": {
+      "是": "该列值本身进入模型（全局量）",
+      "间接": "模型用同源关键点/派生量，不是这一列原值",
+      "否": "仅展示、规则判定或标签溯源"
+    },
+    "columns_in_model_direct": [
+      "hip_y",
+      "vis_mean",
+      "n_valid"
+    ],
+    "columns_in_model_indirect": [
+      "pose_ok",
+      "hip_x",
+      "sho_x",
+      "sho_y",
+      "torso_len_px",
+      "speed_norm_ps"
+    ]
+  },
+  "consistency_check": {
+    "model_dim": 235,
+    "display_columns": 26,
+    "overlap_direct": 3,
+    "overlap_any": 9,
+    "statement": "235 维与 26 列是两套表达：26 列是逐帧汇总，235 维是逐点张量展开。仅 3 列以原值进入模型，9 列同源。"
+  },
+  "channel_names_sample": [
+    "x@0",
+    "x@1",
+    "x@2",
+    "x@3",
+    "x@4",
+    "x@5",
+    "x@6",
+    "x@7",
+    "...",
+    "hip_y",
+    "torso_len",
+    "n_valid",
+    "vis_mean"
+  ]
+}

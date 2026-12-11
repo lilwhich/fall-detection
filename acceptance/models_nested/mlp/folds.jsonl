@@ -1,0 +1,5 @@
+{"fold": 0, "n_train": 126, "n_val": 26, "best_epoch": 8, "cv": "nested", "test_macro_f1": 1.0, "test_acc": 1.0, "fall_recall": 1.0, "lying_false_fall": 0.0, "inner_fold": 1, "inner_val_macro_f1": 0.9628}
+{"fold": 1, "n_train": 125, "n_val": 27, "best_epoch": 1, "cv": "nested", "test_macro_f1": 0.8825, "test_acc": 0.8889, "fall_recall": 1.0, "lying_false_fall": 0.0, "inner_fold": 2, "inner_val_macro_f1": 1.0}
+{"fold": 2, "n_train": 125, "n_val": 27, "best_epoch": 1, "cv": "nested", "test_macro_f1": 1.0, "test_acc": 1.0, "fall_recall": 1.0, "lying_false_fall": 0.0, "inner_fold": 3, "inner_val_macro_f1": 1.0}
+{"fold": 3, "n_train": 114, "n_val": 38, "best_epoch": 2, "cv": "nested", "test_macro_f1": 0.9723, "test_acc": 0.9737, "fall_recall": 0.8889, "lying_false_fall": 0.0, "inner_fold": 4, "inner_val_macro_f1": 0.8632}
+{"fold": 4, "n_train": 118, "n_val": 34, "best_epoch": 1, "cv": "nested", "test_macro_f1": 0.5997, "test_acc": 0.5882, "fall_recall": 1.0, "lying_false_fall": 0.0, "inner_fold": 0, "inner_val_macro_f1": 1.0}

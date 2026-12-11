@@ -40,6 +40,13 @@ CLS_FILL = {
     "正常": PatternFill("solid", fgColor="FFFFFF"),
     "不可用": PatternFill("solid", fgColor="EDEDED"),
 }
+# 「是否入模」三态配色：绿=原值入模，黄=同源间接，灰=不入模
+MODEL_FILL = {
+    "是": PatternFill("solid", fgColor="D5EFE0"),
+    "间接": PatternFill("solid", fgColor="FFF2CC"),
+    "否": PatternFill("solid", fgColor="F2F2F2"),
+}
+NEUTRAL_FILL = PatternFill("solid", fill_type=None)
 
 
 def load_csv(path):
@@ -117,10 +124,11 @@ def sheet_intro(wb):
         ("划分方式", "按原始视频分组 5 折（每折 2 段：1 跌倒 + 1 ADL），"
                  "同一视频的帧绝不跨训练/验证集"),
         ("规则系统", "保留原 A/B/B2 三路 + 帧差能量门控，17 项回归测试全通过，未作改动"),
-        ("重要提醒", "本表 10 段是「姿态覆盖率≥97%」的可用性筛选子集，指标（MLP macro-F1 0.967）"
-                 "不可与全量 70 段的 0.881 直接比较；全量结论见 docs/dl_results.md"),
-        ("复现命令", "python -m dl.acceptance → python -m dl.train --seqs acceptance/seqs_accept10.txt "
-                 "→ python -m dl.build_acceptance_xlsx"),
+        ("重要提醒", "本表 10 段是「姿态覆盖率≥97%」的可用性筛选子集，指标（nested 口径："
+                 "MLP macro-F1 0.881 / TCN 0.914）不可与全量 70 段的 0.881 直接比较；"
+                 "旧版 outer 口径曾给出 MLP 0.967 / TCN 0.974，含早停偏差，已弃用"),
+        ("复现命令", "python -m dl.acceptance → python -m dl.train --cv nested "
+                 "--seqs acceptance/seqs_accept10.txt → python -m dl.build_acceptance_xlsx"),
     ]
     r = 4
     for k, v in lines:
@@ -215,17 +223,26 @@ def sheet_frames(wb, rows):
 
 def sheet_metrics(wb):
     ws = wb.create_sheet("03_指标定义")
-    _title(ws, "指标定义与取值说明", "每一列的算法、单位、是否参与模型训练")
-    cols = ["列名", "指标名称", "单位", "定义 / 算法", "示例值", "是否入模"]
-    _head(ws, cols, widths=[20, 20, 14, 70, 12, 12], row=3)
+    _title(ws, "指标定义与取值说明",
+           "每一列的算法、单位、是否进入神经网络；第 7 列写明它在 235 维模型输入里的去向")
+    cols = ["列名", "指标名称", "单位", "定义 / 算法", "示例值", "是否入模", "模型输入去向"]
+    _head(ws, cols, widths=[20, 20, 14, 70, 12, 12, 34], row=3)
     r = 4
     for row in A.METRIC_DOC:
         for j, v in enumerate(row, start=1):
             cell = ws.cell(row=r, column=j, value=v)
             cell.border = BORDER
             cell.alignment = Alignment(wrap_text=True, vertical="top")
+            if j == 6:                     # 是 / 间接 / 否 用颜色区分，避免误读
+                cell.alignment = Alignment(horizontal="center", vertical="top")
+                cell.fill = MODEL_FILL.get(str(v), NEUTRAL_FILL)
         r += 1
     notes = [
+        "「是否入模」只有三种取值：是 = 该列值本身进入模型（全局量）；"
+        "间接 = 模型用同源关键点/派生量但不是这一列原值；否 = 仅展示、规则判定或标签溯源。",
+        "重要：本表 26 列**不是**神经网络输入。模型实际输入是 235 维张量 = "
+        "7 通道（x/y/可见度/vx/vy/相对髋 nx/ny）× 33 点 + 4 个全局量，"
+        "逐列映射见项目根目录 feature_schema.json。",
         "阈值提示：规则系统形态越界为 aspect>1.25 且连续≥5 帧；能量门控为 ratio≥2.48 或 drop≥0.235。",
         "本表指标与生产判定链同源：能量用 motion_energy，前景用 MOG2 run_route_b，"
         "姿态关键点由 MediaPipe Pose（complexity=1，conf=0.3，2 倍放大）提取。",
@@ -239,8 +256,8 @@ def sheet_metrics(wb):
 
 def sheet_models(wb, runs, rule10):
     ws = wb.create_sheet("04_模型训练结果")
-    _title(ws, "模型训练结果（按原始视频分组 5 折）",
-           "训练脚本 dl/train.py --seqs acceptance/seqs_accept10.txt；阈值固定 0.5，未在测试集上调整")
+    _title(ws, "模型训练结果（按原始视频分组 5 折，nested 口径）",
+           "内层验证折选轮次 → 完整训练折重训 → 外层测试折只评一次；阈值固定 0.5，未在测试集上调整")
 
     r = 4
     ws.cell(row=r, column=1, value="一、总体指标").font = Font(bold=True, size=11)
@@ -267,15 +284,17 @@ def sheet_models(wb, runs, rule10):
     r += 1
     ws.cell(row=r, column=1, value="二、每折明细").font = Font(bold=True, size=11)
     r += 1
-    cols2 = ["模型", "折号", "训练窗口", "验证窗口", "最佳轮次", "验证 Macro-F1",
-             "验证准确率", "验证跌倒召回", "躺下误判率"]
-    _head(ws, cols2, widths=[14, 8, 11, 11, 10, 14, 12, 13, 12], row=r)
+    cols2 = ["模型", "折号", "训练窗口", "验证窗口", "选定轮次", "测试折 Macro-F1",
+             "测试折准确率", "测试折跌倒召回", "躺下误判率"]
+    _head(ws, cols2, widths=[14, 8, 11, 11, 10, 15, 13, 14, 12], row=r)
     r += 1
     for tag, m in runs:
         for f in m["per_fold"]:
+            # nested 口径写 test_macro_f1；旧 outer 结果只有 val_macro_f1
+            f1 = f.get("test_macro_f1", f.get("val_macro_f1"))
+            acc = f.get("test_acc", f.get("val_acc"))
             vals = [tag, f["fold"], f["n_train"], f["n_val"], f["best_epoch"],
-                    f["val_macro_f1"], f["val_acc"], f.get("fall_recall"),
-                    f.get("lying_false_fall")]
+                    f1, acc, f.get("fall_recall"), f.get("lying_false_fall")]
             for j, v in enumerate(vals, start=1):
                 cell = ws.cell(row=r, column=j, value=v)
                 cell.border = BORDER
@@ -312,8 +331,11 @@ def sheet_models(wb, runs, rule10):
     r += 2
 
     notes = [
+        "口径说明：本表为 nested 口径。旧版 outer 口径（外层测试折参与早停选轮）的 Macro-F1 为 "
+        "MLP 0.9672 / TCN 0.9737，比本表高约 0.06~0.09，属乐观偏差，仅作追溯，"
+        "两套数字均在 acceptance/experiments_archive.json 中带 cv 字段标注。",
         "口径提醒 1：本表窗口数仅 %d 个（10 段视频上限），F1 的 95%% CI 很宽，"
-        "不宜与全量 70 段（786 窗口，MLP F1 0.881）直接比较。" % runs[0][1]["windows"],
+        "不宜与全量 70 段（786 窗口）直接比较。" % runs[0][1]["windows"],
         "口径提醒 2：窗口标签取窗末帧的三分类标签；ADL 的「倒地过程(0)」段与无标注帧不入模。",
         "口径提醒 3：规则系统是状态机，事件数与模型窗口预测的语义不同，只作同一数据集上的对照。",
         "来源：每个模型的数字读自其 run 目录 metrics.json，未作任何手工修改。",
@@ -421,12 +443,23 @@ def sheet_chart(wb, rows, vid="V01"):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--name", default=None,
+                    help="输出文件名，默认 acceptance_delivery.xlsx（ASCII）")
+    ap.add_argument("--runs", default=None,
+                    help="训练输出目录（含 *_accept10 子目录）；缺省读 FALL_DL_OUT 或 URFD/dl_out")
+    args = ap.parse_args()
+    if args.runs:                       # 允许指向别处的训练输出，便于换机器复现
+        C.OUT_DIR = os.path.abspath(args.runs)
     summary = load_csv(os.path.join(ACC, "videos_summary.csv"))
     frames = load_csv(os.path.join(ACC, "frames_acceptance.csv"))
 
     runs = []
-    for tag, suffix in (("MLP（1.0s 窗）", "mlp_win1.0_s0.25_rich_accept10"),
-                        ("TCN（1.0s 窗）", "tcn_win1.0_s0.25_rich_accept10")):
+    # 用 nested 口径（内层验证选轮、外层测试折只测一次）。旧 outer 结果保留在
+    # acceptance/models/ 与 experiments_archive.json 里，供对照但不作为交付口径。
+    for tag, suffix in (("MLP（1.0s 窗）", "mlp_win1.0_s0.25_rich_nested_accept10nested"),
+                        ("TCN（1.0s 窗）", "tcn_win1.0_s0.25_rich_nested_accept10nested")):
         d = find_run(suffix)
         with io.open(os.path.join(d, "metrics.json"), encoding="utf-8") as f:
             runs.append((tag, (d, json.load(f))[1], d))
@@ -447,7 +480,9 @@ def main():
     sheet_rule(wb, rule10)
     sheet_chart(wb, frames)
 
-    out = os.path.join(ACC, "跌倒检测_验收交付.xlsx")
+    # 仓库内一律用 ASCII 文件名（zip / git 跨平台不走中文名）；
+    # 需要中文名的场合用 --name 指定，两处不会互相当成两个文件。
+    out = os.path.join(ACC, args.name or "acceptance_delivery.xlsx")
     wb.save(out)
     print("已生成 %s (%.1f KB, %d 表)" % (out, os.path.getsize(out) / 1024, len(wb.sheetnames)))
     for s in wb.sheetnames:
