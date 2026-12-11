@@ -1,0 +1,12 @@
+# 验收数据交付依赖（Excel 读写 + 一致性测试）
+#
+#   pip install -r requirements.txt -r requirements-dl.txt -r requirements-acceptance.txt
+#
+# 缺了 openpyxl 时：dl/build_acceptance_xlsx.py 与 tests/test_acceptance.py 会 ImportError，
+# 规则检测与演示台仍然可用。
+#
+# 本机实测组合：openpyxl 3.1.5 / scikit-learn 1.9.1
+
+openpyxl>=3.1,<4
+scikit-learn>=1.3,<2    # 与 requirements-dl.txt 重复声明是有意的：
+                        # 单独装本文件也能跑通 Acceptance 侧的指标计算

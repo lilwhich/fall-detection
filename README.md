@@ -1,7 +1,8 @@
-# 跌倒检测 · 双路特征融合 + 帧差能量门控
+# 跌倒检测 · 双路特征融合 + 帧差能量门控 + 深度模型
 
 把一段监控视频丢进去，出来一串「什么时候 + 什么动作 + 凭什么判的」。
-**免训练、无需 GPU、纯 CPU 近实时**，换分辨率、换帧率、换机位都能直接跑。
+规则路径**免训练、无需 GPU、纯 CPU 近实时**；深度路径可选 MLP / TCN，同样纯 CPU，
+在网页里调用真实权重输出三分类概率（正常 / 跌倒 / 主动躺下）。
 
 ![分屏对照](assets/preview_1.jpg)
 
@@ -24,7 +25,9 @@
 
 ## 特性
 
-- **免训练**：全部判据是几何规则 + 一个物理量门控，没有权重文件，开箱即用。
+- **三种检测模式**：规则系统 / MLP / TCN，网页里可切换。深度模式调用真实权重做五折集成推理，
+  不是把历史结果贴到页面上。
+- **免训练（规则路径）**：全部判据是几何规则 + 一个物理量门控，没有权重文件，开箱即用。
 - **双路互补**：A 路看骨架形态，B 路看前景包围盒几何；任一路成立即计数，两路结果在 1.0s 内合并去重。
 - **第三路能量门控**：形态判据分不清「跌倒」与「主动躺下」，帧差运动能量负责把两者分开。URFD 实测误报序列 30/40 → 16/40。
 - **通用输入**：任意分辨率 / 帧率 / 编码的视频，进管线先归一化成 H.264 + 长边 ≤1280，浏览器可直接播放。
@@ -38,18 +41,25 @@
 
 ### 1. 环境
 
-**依赖清单**：Python 3.9–3.12 · ffmpeg（转码归一化用）· 其余见 `requirements.txt`
+**依赖分三层，按需要装**（都实测过的组合，版本见各文件头注）：
+
+| 文件 | 内容 | 装完能做什么 |
+|---|---|---|
+| `requirements.txt` | mediapipe / opencv / numpy / pillow / matplotlib | **规则检测 + 演示台**开箱可用 |
+| `requirements-dl.txt` | torch（CPU）+ scikit-learn | MLP / TCN 推理与训练 |
+| `requirements-acceptance.txt` | openpyxl（+ sklearn） | Excel 导出与验收一致性测试 |
 
 ```bash
 python -m venv .venv
+# Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
 
-# Windows
-.venv\Scripts\activate
-# macOS / Linux
-source .venv/bin/activate
-
-pip install -r requirements.txt
+pip install -r requirements.txt                    # 先装基础
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # 只用 CPU，别装 CUDA 版
+pip install -r requirements-dl.txt -r requirements-acceptance.txt
 ```
+
+> 国内网络加 `-i https://pypi.tuna.tsinghua.edu.cn/simple` 可提速；
+> torch 那一行**保持官方 CPU 源**，清华源不提供 `+cpu` 变体。
 
 **ffmpeg 是硬依赖**（归一化、抽帧、转 H.264），先装好并确认 `ffmpeg -version` 能跑：
 
@@ -61,8 +71,31 @@ pip install -r requirements.txt
 
 > `mediapipe` 对 numpy 2.x 兼容性不佳，`requirements.txt` 已锁 `<2.0`。
 > 缺 ffmpeg 时管线会直接抛出带安装提示的错误，不会静默失败。
+> 只装 `requirements.txt` 时，演示台的 MLP/TCN 按钮会自动置灰并说明原因（不会假装能跑）。
 
-### 2. 启动演示台
+### 2. 模型权重（只有深度学习模式需要）
+
+权重不入库（`*.pt` / `*.npz` 在 `.gitignore` 里），两种方式二选一：
+
+**A. 下载（推荐）** — 从 [Release models-v1](https://github.com/lilwhich/fall-detection/releases/tag/models-v1) 取：
+
+```bash
+# 解压后目录结构应为 acceptance/models_nested/{mlp,tcn}/ 与 acceptance/models/{mlp,tcn}/
+sha256sum -c SHA256SUMS.txt
+```
+
+**B. 自己训（约 1 分钟，需 URFD 数据）**：
+
+```bash
+python -m dl.acceptance                       # 10 段逐帧指标
+python -m dl.train --cv nested --seqs acceptance/seqs_accept10.txt          # MLP
+python -m dl.train --cv nested --model tcn --seqs acceptance/seqs_accept10.txt  # TCN
+```
+
+两套权重的区别：`models_nested/` 是 nested 口径（内层验证折选轮次，外层测试折只在最后评一次），
+`models/` 是旧的 outer 口径（测试折参与早停，**指标偏乐观**）。注册表优先用 `models_nested/`。
+
+### 3. 启动演示台
 
 | 平台 | 命令 |
 |---|---|
@@ -73,22 +106,42 @@ pip install -r requirements.txt
 启动脚本按「项目内 `.venv` → 环境变量 `FALL_PYTHON` → 项目根目录 `.python_path` → PATH 中的 `python` → `py -3`」的顺序找解释器。
 若你的解释器不在 PATH 且不在项目内，可设 `FALL_PYTHON`，或在项目根目录建一个 `.python_path`（单行写解释器完整路径，已被 `.gitignore` 忽略，不会入库）。
 
-页面打开后：左侧监控画面 + 下方骨骼特征视图（可切「特征特写 / 分屏对照」），右侧实时状态与判定标准速查，底部是带时间戳的事件日志。**把新视频拖进页面即可自动识别**。
+演示台有六个页签：**首页 / 视频检测 / 特征分析 / 数据与 Excel / 模型实验 / 系统说明**。
+把视频拖进页面即自动处理；在「视频检测」页右侧把「检测算法」切到 **MLP** 或 **TCN**，
+三分类概率、窗口信息、单窗耗时与报警事件都来自真实前向计算（不是贴历史结果）。
 
-### 3. 只跑命令行
+也可用 URL 直接进某页/某模式/某视频，演示时省去点击：
+
+```
+http://127.0.0.1:8765/demo.html#detect,tcn,2     # 视频检测页 + TCN + 第 2 段视频
+http://127.0.0.1:8765/demo.html#exp              # 模型实验页
+```
+
+### 4. 只跑命令行
 
 ```bash
 # 完整管线：归一化 → 双路检测 → 能量门控 → 时间轴 → 分屏视频 → 海报
 python pipeline.py videos/1.mp4 videos/2.mp4
 
+# 管线 + 深度推理（mlp,tcn 任选）
+python pipeline.py --dl tcn videos/2.mp4
+
 # 只要检测结论（含双路明细、融合事件、门控否决事件）
 python fall_detect.py videos/1.mp4
 
-# 回归测试：17 项检查，退出码 0 = 全部通过
+# 单模型在视频/缓存序列上推理
+python -m dl.predict --run acceptance/models_nested/tcn --video videos/2.mp4
+
+# 测试：规则 17 项 + 数据层 28 项 + 验收 22 项 + 推理链路 12 组
 python tests/test_regression.py
+python tests/test_dl.py
+python tests/test_acceptance.py
+python tests/test_inference.py
 ```
 
-结果统一落在 `output/`，`results.json` 是汇总，`output/demo/*.json` 是逐帧轨迹与分段（含 `events` / `rejected` / `gate` 三个门控相关字段）。
+结果统一落在 `output/`，`results.json` 是汇总，`output/demo/*.json` 是逐帧轨迹与分段
+（含 `events` / `rejected` / `gate` 三个门控字段，深度模式另有 `dl.{mlp,tcn}` 推理块）。
+每次处理的记录追加到 `output/inference_log.jsonl`。
 
 ---
 
@@ -96,22 +149,33 @@ python tests/test_regression.py
 
 ```
 .
-├── app.py                # 本地演示服务（ThreadingHTTPServer + 任务队列，支持 Range/拖拽上传）
-├── demo.html             # 演示台前端（单文件，无构建依赖）
+├── app.py                # 本地演示服务（ThreadingHTTPServer + 任务队列，Range/拖拽上传，三种模式）
+├── demo.html             # 演示台前端（单文件，无构建依赖；六个页签）
 ├── fall_detect.py        # 核心算法：A/B 双路 + B2 兜底 + 融合 + 能量门控；detect() 是唯一判定入口
 ├── demo_export.py        # 逐帧动作标签、分段、事件时间对齐、门控证据导出
 ├── make_sidebyside.py    # 分屏合成、骨架/前景框/热力图/标尺渲染
-├── pipeline.py           # 通用管线（唯一对外入口 process()）
-├── tests/                # 回归测试（锁定两段视频结论与门控参数）
+├── pipeline.py           # 通用管线（唯一对外入口 process(path, cb, dl_models)）
+├── feature_schema.json   # 三层特征规范：原始骨架 / 235 维模型输入 / 26 列 Excel 展示
+├── dl/                   # 深度学习：数据管线、模型、训练、评测、推理
+│   ├── data/             #   pose_extract（与训练同参）/ features（235 维因果特征）/ window（按秒建窗）
+│   ├── models/           #   tcn.py（TCN + MLP）/ stgcn.py / norm.py（严格因果归一化）
+│   ├── registry.py       #   模型注册表：权重发现、配置核验、五折集成
+│   ├── infer.py          #   视频推理：一次提特征、批量前向、按秒合并事件
+│   ├── train.py          #   分组交叉验证（--cv nested / outer）
+│   ├── evaluate.py       #   统一指标 + 序列级 bootstrap CI
+│   └── predict.py        #   命令行单序列推理
+├── acceptance/           # 10 段验收交付：Excel、逐帧 CSV、manifest、两套 5 折权重
+├── tests/                # 回归 17 项 / 数据层 28 项 / 验收 22 项 / 推理链路 12 组
 ├── start_demo.bat/.sh    # 一键启动脚本
 ├── videos/               # 输入视频
-├── output/               # 标注视频、分屏视频、特征特写、曲线图、海报、结果 JSON
+├── output/               # 标注视频、分屏视频、特征特写、曲线图、海报、结果 JSON、推理日志
 ├── assets/               # 预览图
-└── docs/                 # 实验报告、能量门控设计说明、写作素材
+└── docs/                 # 实验报告、审计报告、能量门控设计、深度学习结果与使用说明
 ```
 
-> **判定入口唯一**：命令行、演示台、上传处理三条路径都调用 `fall_detect.detect()`，
-> 保证同一段视频在任何入口下结论完全一致。
+> **判定入口唯一**：规则路径下，命令行、演示台、上传处理三条路径都调用 `fall_detect.detect()`，
+> 保证同一段视频在任何入口下结论完全一致。深度路径只有一个入口 `dl.infer.infer_video()`，
+> 它复用训练侧的 `dl/data/pose_extract.py` 与 `dl/data/features.py`，不另写一套预处理。
 
 ---
 
@@ -323,14 +387,43 @@ ST-GCN 显著更差（骨架图对「躺下 vs 跌倒后躺着」这种空间上
 「主动躺下不误判」这一项，规则系统仍是 0 次，深度模型是 3.1%~19%——**没有超过规则系统**。
 
 ```bash
-P=python    # 换成你装了依赖的解释器（需 mediapipe / torch；本机另用独立 venv）
-$P -m dl.train   --model mlp  --win 2.0 --stride 0.25 --epochs 80 --tag full2s
+P=python    # 换成你装了依赖的解释器（需 mediapipe / torch）
+$P -m dl.train --model mlp --win 2.0 --stride 0.25 --epochs 80 --tag full2s
 $P -m dl.compare --tag full2s     # 汇总对比表
-$P -m dl.predict --run <run_dir> --seq fall-01-cam0
+$P -m dl.predict --run acceptance/models_nested/tcn --video videos/2.mp4
 $P tests/test_dl.py               # 28 项（数据层 16 + 模型层 12）
 ```
 
 细节见 [`docs/dl_guide.md`](docs/dl_guide.md) 与 [`docs/dl_results.md`](docs/dl_results.md)。
+
+### 网页里的实时推理（不是贴历史结果）
+
+演示台的 MLP/TCN 模式走这条链路，每次都是真实前向：
+
+```
+视频 → MediaPipe Pose(conf 0.3 + 小目标放大) → 235 维因果特征 → 按秒建窗
+     → 五折权重各自归一化后前向 → 概率平均 → 三分类概率 → 按秒合并事件
+```
+
+| 环节 | 实现 | 与训练一致性的保证 |
+|---|---|---|
+| 姿态提取 | `dl/data/pose_extract.py` | 与训练同参（complexity=1, conf 0.3, `pose_scale_for` 放大） |
+| 特征 | `dl/data/features.py` | 同一函数，rich 模式 235 维 |
+| 归一化 | 每折自己的 `fold*_norm.npz` | mu/sd 来自该折训练数据，推理时原样加载 |
+| 建窗 | `dl/infer.window_index` | 按秒换算帧，25/30fps 时间跨度一致 |
+| 事件 | `dl/infer.merge_events` | 间隔按秒（0.5 s），不按固定帧数 |
+| 性能 | 整段只算一次特征，窗口整批前向 | 不重复计算（单窗 0.3~6 ms，纯 CPU） |
+
+实测（`videos/2.mp4`，25 fps，人工目视跌倒起点 ≈0.85 s）：
+
+| 模式 | 首次报警 | 相对起点延迟 | 峰值概率 | 事件数 |
+|---|---|---|---|---|
+| 规则系统 | 1.08 s | +0.23 s | — | 1 |
+| MLP（nested 权重） | 1.20 s | +0.35 s | 0.731 | 1 |
+| TCN（nested 权重） | 1.20 s | +0.35 s | 0.838 | 1 |
+
+> 旧 outer 权重在 TCN 上给到 0.96 s（+0.11 s），但那是测试折参与早停选出来的模型；
+> 换成 nested 口径后略保守，这是**如实的结果**，未做任何阈值调优来美化。
 
 ---
 
@@ -343,11 +436,16 @@ $P tests/test_dl.py               # 28 项（数据层 16 + 模型层 12）
 
 | 文件 | 内容 |
 |---|---|
-| `acceptance/*.xlsx` | **8 个工作表**：说明 / 视频信息 / 逐帧特征（1841 行） / 指标定义 / 模型训练结果 / 逐窗预测 / 规则系统对照 / 曲线示例<br>（本机名为 `跌倒检测_验收交付.xlsx`；包内改叫 `acceptance_delivery.xlsx` 以避免 zip 中文名编码损坏）
+| `acceptance/acceptance_delivery.xlsx` | **8 个工作表**：说明 / 视频信息 / 逐帧特征（1841 行） / 指标定义（含「是否入模」与「模型输入去向」） / 模型训练结果 / 逐窗预测 / 规则系统对照 / 曲线示例 |
 | `acceptance/frames_acceptance.csv` | 逐帧特征原始表，1841 行 × 26 列（带视频编号、帧号、时间戳、真实标签） |
 | `acceptance/videos_summary.csv` | 每段视频的类别、帧数、时长、姿态率、各标签帧数 |
 | `acceptance/manifest.json` | 视频清单 + 指标定义（机器可读），演示台读它 |
-| `acceptance/models/{mlp,tcn}/` | 训练权重 `fold0..4.pt`、归一化参数 `fold*_norm.npz`、`metrics.json`、`oof.csv`（**权重不入库**，见下方「模型权重下载」） |
+| `acceptance/experiments_archive.json` | 全部真实实验指标（含 nested / outer 两种口径、全量与子集），模型实验页读它 |
+| `acceptance/models_nested/{mlp,tcn}/` | **nested 口径**的 5 折权重与归一化参数（演示台优先使用） |
+| `acceptance/models/{mlp,tcn}/` | **outer 口径**的历史权重，保留供追溯（指标偏乐观） |
+| `feature_schema.json` | 三层特征映射：原始骨架（T,33,3）/ 模型输入 235 维 / Excel 26 列 |
+| `docs/acceptance_report.md` | 模型评价报告：数据标签来源、训练设置、结果、失败案例、局限 |
+| `docs/audit_v2.md` | 工程审计：模块状态表、维度对齐、早停泄漏证据与修复、修改清单 |
 
 ### 模型权重下载
 
@@ -356,17 +454,17 @@ $P tests/test_dl.py               # 28 项（数据层 16 + 模型层 12）
 | 项 | 值 |
 |---|---|
 | 下载地址 | https://github.com/lilwhich/fall-detection/releases/tag/models-v1 |
-| 附件 | `fall-detection-models-v1.zip`（3,308,245 字节）+ `SHA256SUMS.txt` |
-| SHA-256 | `2115c8e126a74995c71c62d5a0c85cb6648b4e4ebc3c55fea7799d95f9d70634` |
+| 附件 | `fall-detection-models-v1.zip`（outer 口径）+ `fall-detection-models-nested-v1.zip`（nested 口径）+ `SHA256SUMS.txt` |
 
 ```bash
-sha256sum -c SHA256SUMS.txt          # 期望 fall-detection-models-v1.zip: OK
-unzip fall-detection-models-v1.zip -d .   # 解出 acceptance/models/{mlp,tcn}/
+sha256sum -c SHA256SUMS.txt
+unzip fall-detection-models-nested-v1.zip -d .   # → acceptance/models_nested/{mlp,tcn}/
+unzip fall-detection-models-v1.zip -d .          # → acceptance/models/{mlp,tcn}/（可选）
 ```
 
-替代方案（不下载）：用 `python -m dl.train --seqs acceptance/seqs_accept10.txt` 重训，
-约 20 秒（纯 CPU），但需先准备 URFD 数据。
-| `docs/acceptance_report.md` | 模型评价报告：数据标签来源、训练设置、结果、失败案例、局限 |
+替代方案（不下载）：用
+`python -m dl.train --cv nested --seqs acceptance/seqs_accept10.txt` 重训，
+纯 CPU 约 1 分钟，但需先准备 URFD 数据。
 
 ### 10 段视频与标签来源
 
@@ -375,53 +473,68 @@ unzip fall-detection-models-v1.zip -d .   # 解出 acceptance/models/{mlp,tcn}/
 无标注帧显式记 -2，未用任何模型预测代替真实标签。
 选段规则写在 `dl/acceptance.py` 的 `ACCEPT` 常量里：姿态检出率 ≥97%、ADL 均含主动躺下帧。
 
-### 训练与划分
+### 训练与划分（nested 口径）
 
-- **按原始视频分组 5 折**，每折 2 段，同一视频的帧绝不跨训练/验证集
-- 窗口 1.0 s / 步长 0.25 s，按秒换算帧数（30 fps → 30 帧窗）
-- 归一化 mu/sd、类别权重、早停全部限制在训练折内
-- 报警判据固定 `argmax == fall`，阈值 0.5，未在测试集上调整
+- **外层**按原始视频分组 5 折，每折 2 段，同一视频的帧绝不跨训练/测试集
+- **内层**从外层训练折里轮转出一折当验证，用它选轮次与早停
+- 用选定轮数在**完整外层训练折**重训，最后只在测试折评估一次
+- 归一化 mu/sd、类别权重全部只由训练数据估计；报警判据固定 `argmax == fall`
 
 | 模型 | Macro-F1 | 95% CI | 跌倒召回 | 主动躺下→跌倒 | 事件级（5 段跌倒） | 参数 | 单窗推理 |
 |---|---|---|---|---|---|---|---|
-| MLP | 0.9672 | 0.910~1.000 | 0.978 | **0.0%** | 5/5 检出，0 误报，延迟 0.63 s | 60,675 | **0.27 ms** |
-| TCN | **0.9737** | 0.934~1.000 | 0.978 | **0.0%** | 5/5 检出，0 误报，延迟 **0.20 s** | 115,267 | 1.61 ms |
+| MLP | 0.8806 | 0.750~0.983 | 0.978 | **0.0%** | 5/5 检出，0 误报，延迟 0.63 s | 60,675 | **0.27 ms** |
+| TCN | **0.9144** | 0.815~0.987 | 0.913 | **0.0%** | 5/5 检出，0 误报，延迟 **0.20 s** | 115,267 | 1.61 ms |
 | 规则系统（对照） | — | — | 5/5 | — | 5/5 检出，**6 个误报事件**（3 段 ADL） | — | — |
 
-> **口径提醒**：这 10 段是姿态率 ≥97% 的筛选子集，F1 偏乐观，**不可与全量 70 段的
-> MLP 0.881 / TCN 0.825 直接比较**。152 个窗口的 CI 宽度（±0.05）大于两模型差值（0.0065），
-> 因此「TCN 更好」不成立，只能说没有证据表明二者有显著差异。
+**与旧版数字的差异（必须说明）**：旧版用 outer 口径（外层测试折参与早停选轮），
+给出 MLP 0.9672 / TCN 0.9737。改为 nested 后为 0.8806 / 0.9144，
+**差 6~9 个百分点，即原指标的乐观偏差量级**。两套数字都保留在
+`acceptance/experiments_archive.json` 与「模型实验」页，带 `cv` 字段标注来源。
+
+> **口径提醒**：这 10 段是姿态率 ≥97% 的筛选子集，即便 nested 口径也**不可与全量 70 段的
+> MLP 0.881 直接比较**（样本与难度都不同）。152 个窗口的 CI 宽度（±0.1）大于两模型差值（0.03），
+> 因此「TCN 更好」在统计上不成立，只能说没有证据表明二者有显著差异。
 
 ### 现场演示流程
 
 ```bash
-# 0) 启动演示台（自动探测解释器，含验收数据接口）
 start_demo.bat          # Windows 双击；macOS/Linux: ./start_demo.sh
 # 浏览器打开 http://127.0.0.1:8765/demo.html
 ```
 
-演示台里按顺序讲五步：
+六个页签按顺序讲：
 
-1. **导入视频** — 右上「＋ 添加视频」拖入任意 mp4（或点「↻ 扫描」处理 `videos/` 里已有的）
-2. **逐帧提取 + 显示指标** — 播放时右侧四根条实时变化：人体框宽高比 / 髋部高度 / 躯干夹角 / 帧差能量
-3. **Excel 数据展示** — 点右上「▤ 验收数据」，页面内直接看到 10 段清单、模型结果、
-   逐帧指标预览，并可下载 Excel 与 CSV
-4. **模型训练结果** — 同一面板第二节：MLP/TCN 的 F1、CI、召回、误判率、参数与推理耗时
-5. **输入新视频 → 输出结果** — 上传后自动处理，事件日志给出「时刻 · 动作 · 判据 · 触发路线」，
-   门控否决的事件标为「疑似倒地（门控否决）」
+1. **首页** — 推理状态、当前模型、输入视频、已检测事件数、输入 FPS、单窗耗时；
+   下方是五级判定链速查与模型加载状态（已加载 / 缺失 / 配置不匹配一目了然）
+2. **视频检测** — 左侧监控画面 + 时间轴 + 骨骼特征视图；右侧「检测算法」切 Rule / MLP / TCN，
+   切到深度模型后显示 Normal / Fall / Intentional Lying 三分类概率、窗口数、阈值、
+   姿态检出率与单窗耗时，实时状态大字变成**该窗口的模型预测类别**
+3. **特征分析** — 六条逐帧曲线（宽高比 / 髋高 / 躯干角 / 运动能量 / 中心 y / 速度）+ 跌倒概率曲线
+4. **数据与 Excel** — 10 段清单、模型结果、逐帧预览，一键下载 Excel 与 CSV
+5. **模型实验** — MLP / TCN / ST-GCN 的 F1、CI、召回、混淆矩阵、参数量、推理耗时，
+   **nested 与 outer 两种口径分开标注**
+6. **系统说明** — 技术架构、判定流程、模型原理、数据来源、已知局限
+
+演示时可直接用 URL 跳到指定页与模式：`#detect,tcn,2`、`#exp`、`#data`。
 
 ### 复现命令
 
 ```bash
-P=python    # 同上，需已安装 requirements.txt（含 torch CPU 版）
+P=python    # 需已安装 requirements.txt + requirements-dl.txt + requirements-acceptance.txt
 $P -m dl.acceptance                                          # 逐帧指标 → acceptance/
-$P -m dl.train --model mlp --win 1.0 --stride 0.25 --epochs 80 --patience 12 \
-   --seqs acceptance/seqs_accept10.txt --tag accept10
-$P -m dl.train --model tcn --win 1.0 --stride 0.25 --epochs 80 --patience 12 \
-   --seqs acceptance/seqs_accept10.txt --tag accept10
+$P -m dl.train --cv nested --model mlp --win 1.0 --stride 0.25 --epochs 80 --patience 12 \
+   --seqs acceptance/seqs_accept10.txt --tag accept10nested
+$P -m dl.train --cv nested --model tcn --win 1.0 --stride 0.25 --epochs 80 --patience 12 \
+   --seqs acceptance/seqs_accept10.txt --tag accept10nested
 $P -m dl.build_acceptance_xlsx                               # 生成 Excel
+$P -m dl.build_feature_schema                                # 生成 feature_schema.json
+$P -m dl.build_experiments_archive                           # 汇总实验指标
 $P tests/test_regression.py && $P tests/test_dl.py           # 17 + 28 项
+$P tests/test_acceptance.py && $P tests/test_inference.py    # 22 项 + 推理链路 12 组
 ```
+
+> `--cv outer` 仍保留，用于复现历史结果；新实验一律用 `--cv nested`（默认值）。
+> 不加 `--cv` 时目录名里会带 `nested`，与历史 `outer` 结果天然分开，不会互相覆盖。
 
 ---
 
@@ -441,22 +554,32 @@ $P tests/test_regression.py && $P tests/test_dl.py           # 17 + 28 项
 ## 已知局限
 
 - **跨机位迁移是真实风险**：能量阈值不是普适常量。URFD 是俯拍远景（`drop` 中位数 0.42），课内视频是近景（1.mp4 的 `drop` 仅 0.084）。**1.mp4 在 URFD 的特征空间里与误报样本高度相似**，当前阈值是「两个机位都能过」的折中。换新摄像头需按 `docs/energy_gate.md` 第 5 节重新标定。
+- **深度模型的跨机位更脆弱**：`1.mp4` 的 MediaPipe 姿态检出率仅 **34%**（前 2 秒完全无姿态），
+  235 维输入有大段空缺，模型输出不可信。演示台会显示「⚠ 姿态输入不足」——**这时的「未报警」
+  应读作「输入不足，结论无效」，而不是「没有跌倒」**。
 - **极端俯视机位**：摄像头接近垂直向下时，站立与躺倒的包围盒都接近正方形，宽高比失去区分度。
 - **远距离小目标**：人体像素高度低于约 60px 时，MediaPipe 关键点大量丢失，A 路几乎失效，只能依赖 B 路。
 - **多人场景**：当前 B 路对前景连通域取最大者，多人交叉时会跟丢目标，尚未做多目标跟踪。
 - **长时间静止躺卧**：符合「不重复计数」的设计，但无法区分「昏迷未动」与「已经躺着的人」，这也是 ③ 关卡只做一次性回溯、不做持续监测的原因。
 - **形态阈值为实验室场景标定**：绿垫、固定机位、单人。换真实场景建议先跑阈值自动标定（见 Roadmap）。
 - **事件级分类器样本量小**：88 事件 / 59 序列，指标置信区间宽；逻辑回归 F1 0.928 与随机森林 0.909 的差距在此样本量下不具统计显著性。
+- **演示台是离线分析，不是实时流**：先把整段视频的关键点抽完，再按因果窗口滑窗推理。
+  因果性保证的是「第 t 个窗口不看 t 之后的帧」，不等于摄像头实时流式处理。
 
 ---
 
 ## 文档
 
 - [`docs/report.docx`](docs/report.docx) —— 实验报告：方法、参数、结果、互补性分析、URFD 验证、两个分类器、局限
-- [`docs/acceptance_report.md`](docs/acceptance_report.md) —— **验收交付的模型评价报告**：10 段视频的标签来源、训练设置、逐折结果、失败案例、局限
+- [`docs/audit_v2.md`](docs/audit_v2.md) —— **工程审计报告**：逐模块状态表、235 与 26 的维度关系、
+  早停泄漏的证据与修复、修改清单与验证方式
+- [`docs/acceptance_report.md`](docs/acceptance_report.md) —— 验收交付的模型评价报告：10 段视频的标签来源、训练设置、逐折结果、失败案例、局限
 - [`docs/dl_results.md`](docs/dl_results.md) —— 全量 70 段的 TCN / ST-GCN / MLP 对比与窗口消融
+- [`docs/dl_guide.md`](docs/dl_guide.md) —— 深度学习模块的命令速查
+- [`docs/cross_camera.md`](docs/cross_camera.md) —— 跨机位零样本验证与域偏移分析
 - [`docs/energy_gate.md`](docs/energy_gate.md) —— 能量门控设计说明、阈值由来、跨机位局限、换机位标定流程
 - [`docs/report_material.md`](docs/report_material.md) —— 报告写作素材与数据底稿
+- [`feature_schema.json`](feature_schema.json) —— 三层特征映射（机器可读，评审可直接核对）
 
 ## 参考
 

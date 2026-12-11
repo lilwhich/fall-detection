@@ -82,15 +82,45 @@ Macro-F1 及其 95% CI、准确率、跌倒 P/R/F1、主动躺下→跌倒比例
 
 ## 五、在线推理
 
-```bash
-# 从已抽好的关键点缓存（最快，用于验证模型行为）
-$P -m dl.predict --run <run_dir> --seq fall-01-cam0
+**网页端（推荐，真实权重、五折集成）**
 
-# 从视频端到端（内部调 MediaPipe Pose）
-$P -m dl.predict --run <run_dir> --video ../fall_datasets/urfd/rgb/fall-01-cam0.mp4
+```bash
+python app.py 8765        # 打开 http://127.0.0.1:8765/demo.html#detect,tcn,2
 ```
 
-输出事件区间与峰值概率。窗口每次只取 `[end-W+1, end]`，与训练时口径一致。
+「视频检测」页右侧可切 规则 / MLP / TCN。切换后若该视频还没跑过这个模型，
+面板会给出「▶ 立即推理」按钮，点击后走 `POST /api/infer`，几秒内出结果。
+
+**命令行**
+
+```bash
+# 统一注册表：自动挑 nested 权重、核验 235 维、五折集成
+$P -c "from dl import registry; print(registry.REGISTRY.status())"
+
+# 视频端到端（内部调 pose_extract，与训练同参数）
+$P -m dl.predict --run acceptance/models_nested/tcn --video videos/2.mp4
+
+# 从已抽好的关键点缓存（最快，用于验证模型行为）
+$P -m dl.predict --run acceptance/models_nested/tcn --seq fall-01-cam0
+
+# 整条管线跑一次，含深度推理（结果写进 output/demo/<name>.json 的 dl 字段）
+$P pipeline.py --dl mlp,tcn videos/2.mp4
+```
+
+**Python API**
+
+```python
+from dl import infer
+r = infer.infer_video("videos/2.mp4", model="tcn")
+print(r["events"], r["pose_rate"], r["ms_per_window"])
+# r 里还有 probs / std（折间分歧）/ times / pose_cov / warn_pose
+```
+
+关键点缓存默认写到 `output/_kpcache/`（不进数据集目录，避免被 `pose_source` 当成新序列）。
+窗口每次只取 `[end-W+1, end]`，与训练口径一致；事件间隔按**秒**合并（0.5 s），
+25 fps 与 30 fps 语义相同。
+
+> 注意：这是「整段视频先抽完关键点再滑窗」，属离线分析，不是摄像头实时流式处理。
 
 ## 六、因果性保证
 

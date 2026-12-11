@@ -1,0 +1,17 @@
+# 深度学习依赖（MLP / TCN / ST-GCN 的推理与训练）
+#
+#   pip install -r requirements.txt -r requirements-dl.txt
+#
+# 纯 CPU 安装（**不要**装默认的 CUDA 版，体积差 2 GB 以上）：
+#
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements-dl.txt      # torch 已装上时这一条会跳过它
+#
+# 国内网络可加清华源：
+#   pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu   # torch 只从官方 CPU 源取
+#
+# 本机实测组合：Python 3.12.14 / torch 2.15.0+cpu / scikit-learn 1.9.1
+
+torch>=2.2,<3           # CPU 版，见上方 --index-url
+scikit-learn>=1.3,<2    # dl/evaluate.py 的指标与 bootstrap 置信区间

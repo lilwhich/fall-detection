@@ -1,10 +1,15 @@
-# 跌倒检测演示台 —— 运行依赖
-# 安装: pip install -r requirements.txt
-# 已验证组合: Python 3.12.14 + mediapipe 0.10.21 + opencv 4.11.0 + numpy 1.26.4
-#             + pillow 12.3.0 + matplotlib 3.11.2
+# 跌倒检测演示台 —— 基础运行依赖（规则系统 + 网页演示台 + 逐帧指标）
+#
+#   pip install -r requirements.txt
+#
+# 装完即可：启动演示台、跑规则检测、上传视频、导出分屏与特征视频、跑 17 项回归测试。
+# 不含 PyTorch（深度学习推理/训练）与 openpyxl（Excel 导出），见另两个文件。
+#
+# 本机实测组合：Python 3.12.14 / mediapipe 0.10.21 / opencv 4.11.0 / numpy 1.26.4
+#              / pillow 12.3.0 / matplotlib 3.11.2
 
 mediapipe>=0.10.9,<0.11
 opencv-python>=4.8,<5
-numpy>=1.24,<2.0
+numpy>=1.24,<2.0        # mediapipe 0.10.x 与 numpy 2.x 不兼容，勿升到 2.x
 pillow>=10.0
-matplotlib>=3.7
+matplotlib>=3.7         # fall_detect.py 导出能量曲线图

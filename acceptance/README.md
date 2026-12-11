@@ -4,13 +4,17 @@
 
 | 文件 | 内容 |
 |---|---|
-| `acceptance_delivery.xlsx`（本机名 `跌倒检测_验收交付.xlsx`） | **8 个工作表**：说明 / 视频信息 / 逐帧特征 / 指标定义 / 模型训练结果 / 逐窗预测 / 规则系统对照 / 曲线示例 |
+| `acceptance_delivery.xlsx`（本机亦可生成中文名版） | **8 个工作表**：说明 / 视频信息 / 逐帧特征 / 指标定义（含「是否入模」「模型输入去向」） / 模型训练结果 / 逐窗预测 / 规则系统对照 / 曲线示例 |
 | `frames_acceptance.csv` | 逐帧特征 1841 行 × 26 列，含视频编号、帧号、时间戳、**官方真实标签** |
 | `videos_summary.csv` | 10 段视频的类别、帧率、帧数、时长、姿态检出率、各标签帧数 |
 | `manifest.json` | 视频清单 + 指标定义（机器可读，演示台 `/api/acceptance` 读它） |
+| `experiments_archive.json` | 全部真实实验指标，带 `cv` 字段区分 nested / outer 口径（演示台 `/api/experiments` 读它） |
 | `seqs_accept10.txt` | 训练用序列白名单，供 `dl.train --seqs` 使用 |
 | `rule10.json` | 规则系统在同一 10 段上的事件与门控证据 |
-| `models/mlp/`、`models/tcn/` | 5 折权重、归一化参数、`metrics.json`、`oof.csv`，说明见 `models/README.md` |
+| `models_nested/{mlp,tcn}/` | **nested 口径**（内层选轮、测试折不参与早停）的 5 折权重，演示台优先使用 |
+| `models/{mlp,tcn}/` | **outer 口径**历史权重，保留追溯（指标偏乐观） |
+
+两套权重的 `metrics.json` 都原样保留，`SOURCE.txt` 记录各自的训练运行目录名。
 
 ## 标签来源（验收要点）
 
@@ -42,5 +46,9 @@
 
 ## 口径提醒
 
-- 152 个窗口，Macro-F1 的 95% CI 宽约 ±0.05，**不可与全量 70 段的 MLP 0.881 直接比较**。
+- **两种交叉验证口径并存，不要混用**：
+  - `nested`（可信）：外层测试折不参与选轮。MLP Macro-F1 **0.8806**、TCN **0.9144**。
+  - `outer`（历史，偏乐观）：测试折参与早停选轮。MLP 0.9672、TCN 0.9737。
+  两者差 6~9 个百分点，即早停泄漏带来的偏差量级；`experiments_archive.json` 里每条记录都带 `cv` 字段。
+- 152 个窗口，Macro-F1 的 95% CI 宽约 ±0.1，**不可与全量 70 段的 MLP 0.881 直接比较**。
 - 事件级判据固定 `argmax == fall`，阈值 0.5，**未在任何测试视频上调整过**。
