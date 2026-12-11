@@ -1,14 +1,19 @@
 # -*- coding: utf-8 -*-
 """
 通用跌倒检测管线
-    任意视频 -> 编码归一化(H.264/≤1280) -> 双路特征提取 -> 动作时间轴 -> 骨骼特征视图 + 分屏视频
+    任意视频 -> 编码归一化(H.264/≤1280) -> 双路特征提取 -> 动作时间轴
+    -> 骨骼特征视图 + 分屏视频 ->（可选）深度模型推理
 
 对外只有一个入口:
-    process(path, cb) -> meta dict
+    process(path, cb, dl_models=()) -> meta dict
 cb(frac, stage) 用于向上层回报 0~1 的总进度。
+
+规则系统始终运行（骨架叠加、时间轴、事件日志都由它产出）；
+dl_models 里指定的深度模型并列跑一遍，结果写进 demo JSON 的 `dl` 字段。
 
 命令行:
     python pipeline.py videos/1.mp4 [更多视频...]
+    python pipeline.py --dl tcn videos/1.mp4
 """
 import os, re, sys, json, time, subprocess
 
@@ -119,8 +124,38 @@ def make_feature_clip(sbs_path, out_path, cb=None):
 
 
 # ---------------------------------------------------------------- 主流程
-def process(path, cb=None):
-    """处理单个视频。cb(frac, stage) 回报进度；返回元数据。"""
+def run_dl(path, models, cb=None):
+    """对同一段视频跑深度模型推理。关键点只抽一次（后续模型复用缓存）。
+
+    这里做的是**整段视频离线分析**：先抽完全部帧的关键点，再按因果窗口滑窗推理。
+    不是摄像头实时流式处理，对外不要这么宣传。
+    """
+    import dl.infer as DI
+
+    # 关键点缓存放在 output/_kpcache（已被 .gitignore 覆盖），
+    # **不能**写进数据集的 cache/kp：那里是 pose_source 枚举序列的目录，
+    # 多一个文件就会让 load_all() 把它当成第 71 段视频。
+    kp_cache = os.path.join(OUTPUT, "_kpcache",
+                            os.path.splitext(os.path.basename(path))[0] + ".json")
+    out = {}
+    for i, m in enumerate(models):
+        if cb:
+            cb(0.60 + 0.30 * i / max(1, len(models)), "深度推理（%s）" % m.upper())
+        try:
+            r = DI.infer_video(path, model=m, kp_cache=kp_cache)
+            out[m] = r
+        except Exception as e:                       # 单模型失败不影响另一个
+            out[m] = {"model": m, "error": "%s: %s" % (type(e).__name__, e),
+                      "n_windows": 0, "probs": [], "events": []}
+    return out
+
+
+def process(path, cb=None, dl_models=()):
+    """处理单个视频。cb(frac, stage) 回报进度；返回元数据。
+
+    dl_models: 需要额外跑的深度模型，如 ("mlp", "tcn")。规则系统始终运行，
+    因为骨架叠加、时间轴、事件日志都由它产出；深度模型结果并列写入 demo JSON。
+    """
     import demo_export
     import make_sidebyside as sbs
 
@@ -148,13 +183,17 @@ def process(path, cb=None):
     with open(demo_json, encoding="utf-8") as f:
         data = json.load(f)
 
+    dl_result = {}
+    if dl_models:
+        dl_result = run_dl(path, tuple(dl_models), cb=step)
+
     sbs_path = os.path.join(OUTPUT, f"{name}_sidebyside.mp4")
-    step(0.64, "合成骨骼特征视图")
+    step(0.90, "合成骨骼特征视图")
     stats = sbs.process(path, sbs_path, demo_json,
-                        cb=lambda f: step(0.64 + 0.30 * f, "合成骨骼特征视图"))
+                        cb=lambda f: step(0.90 + 0.08 * f, "合成骨骼特征视图"))
 
     feat_path = os.path.join(OUTPUT, f"{name}_feature.mp4")
-    step(0.96, "裁切特征特写")
+    step(0.98, "裁切特征特写")
     make_feature_clip(sbs_path, feat_path)
 
     poster = os.path.join(OUTPUT, f"{name}_poster.jpg")
@@ -170,20 +209,36 @@ def process(path, cb=None):
         "poster": f"output/{os.path.basename(poster)}",
         "feature_poster": f"output/{os.path.basename(feat_poster)}",
         "created": round(time.time(), 1),
+        "dl": dl_result,
         "meta": {"w": info["w"], "h": info["h"], "fps": info["fps"],
                  "duration": info["duration"], "codec": info["codec"],
                  "transcoded": transcoded, "skel_frames": stats["skel_frames"],
-                 "weak_frames": stats["weak_frames"], "elapsed": round(time.time() - t0, 1)},
+                 "weak_frames": stats["weak_frames"],
+                 "dl_models": list(dl_models),
+                 "elapsed": round(time.time() - t0, 1)},
     })
     with open(demo_json, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
 
     step(1.0, "完成")
-    print(f"[DONE] {name}: {data['fall_count']} 次跌倒, 耗时 {time.time()-t0:.1f}s")
+    extra = ""
+    for m, r in dl_result.items():
+        if r.get("error"):
+            extra += f" | {m.upper()} 失败"
+        else:
+            extra += f" | {m.upper()} {len(r.get('events') or [])} 次"
+    print(f"[DONE] {name}: 规则 {data['fall_count']} 次{extra}, 耗时 {time.time()-t0:.1f}s")
     return data
 
 
 if __name__ == "__main__":
-    for p in sys.argv[1:]:
-        process(os.path.abspath(p), cb=lambda f, s: print(f"\r  {s:24s} {f*100:5.1f}%", end=""))
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("videos", nargs="+")
+    ap.add_argument("--dl", default="", help="逗号分隔的深度模型，如 tcn 或 mlp,tcn")
+    a = ap.parse_args()
+    models = tuple(m.strip() for m in a.dl.split(",") if m.strip())
+    for p in a.videos:
+        process(os.path.abspath(p), dl_models=models,
+                cb=lambda f, s: print(f"\r  {s:24s} {f*100:5.1f}%", end=""))
         print()

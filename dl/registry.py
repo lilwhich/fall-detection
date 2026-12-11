@@ -1,0 +1,248 @@
+# -*- coding: utf-8 -*-
+"""统一模型注册表：权重发现、配置核验、五折集成加载。
+
+设计要点
+--------
+1. **规则模式不需要 torch**：本模块把 `import torch` 放在函数内，
+   这样只跑规则系统时不需要装 PyTorch。
+2. **不把 fold0 当唯一生产模型**：`acceptance/models/{mlp,tcn}/` 是交叉验证产出的
+   5 折权重，每折都有自己的归一化参数。推理时逐折前向、概率平均，
+   这是**新的推理配置**，不能用原单折 OOF 指标给它背书。
+3. **核验不通过就明确报错**，不静默降级：状态分
+   `ok` / `missing`（文件缺）/ `incompatible`（维度或配置不符）/ `error`（加载异常）。
+
+用法::
+
+    from dl import registry
+    reg = registry.Registry()
+    print(reg.status())                     # 每个模型的可用性
+    est = reg.load("tcn")                   # 五折集成的轻量封装（CPU）
+    probs = est.predict(X)                  # X (N, T, 235) 已按**该折**归一化？否——见下
+"""
+import io
+import json
+import os
+import threading
+
+import numpy as np
+
+from . import config as C
+
+# 期望的输入维度由特征层唯一决定，写死会漂：这里从代码算出来
+def expected_dim(mode="rich"):
+    from .data import features
+    return len(features.channel_names(mode))
+
+
+MODEL_LABELS = {"mlp": "MLP（非时序基线）", "tcn": "TCN（因果时序卷积）",
+                "stgcn": "ST-GCN（实验性）"}
+PROD_MODELS = ("mlp", "tcn")          # 演示可选；stgcn 仅作实验保留
+
+# 权重集搜索顺序：优先用 nested（选轮不看测试折），没有再退回 outer（历史口径，指标偏乐观）
+# 两套都是 5 折交叉验证模型，目录互不覆盖。
+MODEL_SETS = ("models_nested", "models")
+
+SET_LABEL = {
+    "models_nested": "nested（内层选轮，测试折不参与早停）",
+    "models": "outer（历史口径：测试折参与早停，指标偏乐观）",
+}
+
+
+def model_dir(name, set_name=None):
+    """返回权重目录；set_name=None 时按 MODEL_SETS 顺序找第一个存在的。"""
+    if set_name:
+        return os.path.join(C.PKG, "acceptance", set_name, name)
+    for s in MODEL_SETS:
+        p = os.path.join(C.PKG, "acceptance", s, name)
+        if os.path.isdir(p):
+            return p
+    return os.path.join(C.PKG, "acceptance", MODEL_SETS[-1], name)
+
+
+def model_set_of(name):
+    """返回实际命中的权重集名字（models_nested / models / None）。"""
+    for s in MODEL_SETS:
+        if os.path.isdir(os.path.join(C.PKG, "acceptance", s, name)):
+            return s
+    return None
+
+
+def _read_json(path):
+    with io.open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+class Fold:
+    """单折模型 + 该折的归一化参数。"""
+
+    def __init__(self, name, k, model, mu, sd):
+        self.name, self.k, self.model, self.mu, self.sd = name, k, model, mu, sd
+
+    def normalize(self, X):
+        """(N, T, F) 逐维标准化，NaN→0（与训练一致）。"""
+        out = (X - self.mu) / self.sd
+        return np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
+
+    def probs(self, X, bs=64):
+        import torch
+        from .models import MLP, TCN, STGCN
+        cfg = self.cfg
+        in_dim = int(self.train_in_dim)
+        if cfg["model"] == "tcn":
+            net = TCN(in_dim, 3, ch=cfg["ch"], drop=cfg["drop"])
+        elif cfg["model"] == "mlp":
+            net = MLP(in_dim, 3, hidden=cfg["ch"] * 2, drop=0.3)
+        elif cfg["model"] == "stgcn":
+            net = STGCN(in_ch=in_dim, n_classes=3, widths=(cfg["ch"],) * 3, drop=cfg["drop"])
+        else:
+            raise ValueError("未知模型: %s" % cfg["model"])
+        net.load_state_dict(self.model)
+        net.eval()
+        x = self.normalize(X)
+        out = []
+        with torch.no_grad():
+            for i in range(0, len(x), bs):
+                xb = torch.from_numpy(x[i:i + bs])
+                out.append(torch.softmax(net(xb), dim=1).numpy())
+        return np.concatenate(out, axis=0)
+
+    cfg = None
+    train_in_dim = None
+
+
+class Ensemble:
+    """五折集成：每折用各自 mu/sd 归一化后前向，概率取平均。"""
+
+    def __init__(self, name, folds, meta):
+        self.name, self.folds, self.meta = name, folds, meta
+        self.win = float(meta["config"]["win"])
+        self.stride = float(meta["config"]["stride"])
+        self.mode = meta["config"].get("mode", "rich")
+        self.weights_set = meta["config"].get("cv", "outer")
+        self.cv = meta["config"].get("cv", "outer")
+
+    def predict(self, X):
+        ps = [f.probs(X) for f in self.folds]
+        return np.mean(ps, axis=0), np.std(ps, axis=0)   # 均值 + 折间分歧
+
+
+class Registry:
+    """模型可用性查询与加载，带进程内缓存。"""
+
+    def __init__(self):
+        self._cache = {}
+        self._lock = threading.Lock()
+
+    # ---------------- 状态检查 ----------------
+    def check(self, name):
+        """返回 {'name','available','state','reason',...}；state ∈ ok/missing/incompatible/error。"""
+        d = model_dir(name)
+        set_name = model_set_of(name)
+        info = {"name": name, "label": MODEL_LABELS.get(name, name),
+                "weights_set": set_name,
+                "weights_set_label": SET_LABEL.get(set_name, "-"),
+                "dir": os.path.relpath(d, C.PKG).replace("\\", "/") if os.path.isdir(d) else d,
+                "available": False, "state": "missing", "reason": "", "folds": [],
+                "expected_dim": expected_dim()}
+        if not os.path.isdir(d):
+            info["reason"] = "权重目录不存在（需从 Release 下载 models-v1 或重新训练）"
+            return info
+
+        mp = os.path.join(d, "metrics.json")
+        if not os.path.isfile(mp):
+            info["reason"] = "缺少 metrics.json，无法核验训练配置"
+            return info
+        try:
+            meta = _read_json(mp)
+        except Exception as e:
+            info["state"], info["reason"] = "error", "metrics.json 解析失败: %s" % e
+            return info
+
+        cfg = meta.get("config") or {}
+        info["config"] = {k: cfg.get(k) for k in ("model", "win", "stride", "mode", "ch", "drop")}
+        info["trained_windows"] = meta.get("windows")
+
+        if cfg.get("model") != name:
+            info["state"] = "incompatible"
+            info["reason"] = "metrics.json 里的 model=%r 与目录名 %r 不符" % (cfg.get("model"), name)
+            return info
+
+        folds, missing, bad = [], [], []
+        for k in range(5):
+            pt = os.path.join(d, "fold%d.pt" % k)
+            nz = os.path.join(d, "fold%d_norm.npz" % k)
+            if not (os.path.isfile(pt) and os.path.isfile(nz)):
+                missing.append(k)
+                continue
+            try:
+                import torch
+                ck = torch.load(pt, map_location="cpu")
+                in_dim = int(ck.get("in_dim", -1))
+                with np.load(nz) as z:
+                    mu, sd = z["mu"], z["sd"]
+            except Exception as e:
+                bad.append("fold%d 读取失败: %s" % (k, e))
+                continue
+            exp = expected_dim(cfg.get("mode", "rich"))
+            if in_dim != exp:
+                bad.append("fold%d 的 in_dim=%d，特征层当前为 %d 维" % (k, in_dim, exp))
+            elif len(mu) != exp or len(sd) != exp:
+                bad.append("fold%d 的 mu/sd 长度 %d/%d ≠ %d" % (k, len(mu), len(sd), exp))
+            else:
+                folds.append({"fold": k, "in_dim": in_dim,
+                              "win": ck.get("win", cfg.get("win")),
+                              "cv": ck.get("cv", "-")})
+
+        info["folds"] = folds
+        if bad:
+            info["state"] = "incompatible"
+            info["reason"] = "；".join(bad[:3])
+            return info
+        if missing:
+            info["state"] = "missing"
+            info["reason"] = "缺少第 %s 折的权重或归一化参数" % missing
+            return info
+
+        info["state"], info["available"] = "ok", True
+        info["reason"] = "%s；5 折权重与归一化参数齐备，输入维度 %d 与特征层一致" % (
+            SET_LABEL.get(set_name, set_name), info["expected_dim"])
+        return info
+
+    def status(self):
+        return {n: self.check(n) for n in MODEL_LABELS}
+
+    # ---------------- 加载 ----------------
+    def load(self, name):
+        """加载五折集成；不可用时抛 RuntimeError（带具体原因，不静默降级）。"""
+        with self._lock:
+            if name in self._cache:
+                return self._cache[name]
+            info = self.check(name)
+            if not info["available"]:
+                raise RuntimeError("模型 %s 不可用（%s）：%s"
+                                   % (name, info["state"], info["reason"]))
+            import torch
+            d = model_dir(name)
+            meta = _read_json(os.path.join(d, "metrics.json"))
+            cfg = meta["config"]
+            folds = []
+            for k in range(5):
+                ck = torch.load(os.path.join(d, "fold%d.pt" % k), map_location="cpu")
+                with np.load(os.path.join(d, "fold%d_norm.npz" % k)) as z:
+                    mu = z["mu"].astype(np.float32).copy()
+                    sd = z["sd"].astype(np.float32).copy()
+                f = Fold(name, k, ck["state"], mu, sd)
+                f.cfg = cfg
+                f.train_in_dim = int(ck["in_dim"])
+                folds.append(f)
+            ens = Ensemble(name, folds, meta)
+            self._cache[name] = ens
+            return ens
+
+    def clear(self):
+        with self._lock:
+            self._cache.clear()
+
+
+# 进程内单例，供 app.py 使用
+REGISTRY = Registry()

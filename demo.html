@@ -69,6 +69,58 @@
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);margin-top:8px}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
   footer{margin-top:22px;color:#5d6f8a;font-size:11.5px;text-align:center}
+  /* 页面导航 */
+  .nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .nav button{padding:7px 14px;border-radius:8px;border:1px solid transparent;background:transparent;
+              color:var(--dim);cursor:pointer;font-size:13px}
+  .nav button:hover{color:var(--txt);background:#16203380}
+  .nav button.on{color:#08111f;background:var(--accent);font-weight:700}
+  .page{display:none}
+  .page.on{display:block}
+  /* 模型选择与三分类概率 */
+  .modesel{display:flex;gap:6px;margin-bottom:10px}
+  .modesel button{flex:1;padding:8px 6px;border-radius:8px;border:1px solid var(--line);
+                  background:#132033;color:var(--dim);font-size:12.5px;cursor:pointer}
+  .modesel button:hover{border-color:var(--accent);color:var(--txt)}
+  .modesel button.on{background:var(--accent);border-color:var(--accent);color:#08111f;font-weight:700}
+  .modesel button:disabled{opacity:.4;cursor:not-allowed}
+  .mstat{font-size:11.5px;color:#7f95b3;line-height:1.6;margin-bottom:8px}
+  .mstat b{color:#9fd0ff}
+  .prow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px}
+  .prow>span{width:62px;color:var(--dim);flex:none}
+  .pbar{flex:1;height:9px;border-radius:6px;background:#0d1626;border:1px solid #22304a;overflow:hidden}
+  .pbar i{display:block;height:100%;width:0;transition:width .12s linear}
+  #pn{background:linear-gradient(90deg,#2f8f5b,#38c172)}
+  #pl{background:linear-gradient(90deg,#b58a2f,#f2c94c)}
+  #pf{background:linear-gradient(90deg,#b83b3b,#eb5757)}
+  .prow b{width:52px;text-align:right;font-family:Consolas,monospace;color:#cfe0f7;flex:none}
+  .mt{font-size:11px;color:#63799a;font-family:Consolas,monospace;margin-top:8px;line-height:1.7}
+  .warnbox{margin-top:8px;padding:7px 9px;border-radius:8px;font-size:11.5px;line-height:1.6;
+           background:rgba(242,153,74,.12);border:1px solid rgba(242,153,74,.45);color:#ffcf7a}
+  /* 首页统计 */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .kpi .k{font-size:11.5px;color:var(--dim)}
+  .kpi .v{font-size:22px;font-weight:800;margin-top:4px;font-family:Consolas,monospace;color:#cfe0f7}
+  .kpi .u{font-size:11px;color:#63799a;margin-left:4px;font-weight:400}
+  /* 特征曲线 */
+  canvas{width:100%;display:block;background:#0b1220;border:1px solid #22304a;border-radius:10px}
+  .chgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:900px){.chgrid{grid-template-columns:1fr}}
+  .chg{position:relative}
+  .chg h4{margin:0 0 6px;font-size:12px;color:var(--dim);font-weight:600}
+  .chg .lg{position:absolute;right:10px;top:0;font-size:11px;color:#63799a;font-family:Consolas,monospace}
+  /* 说明块 */
+  .doc{font-size:13px;line-height:1.95;color:#b9cae0}
+  .doc h3{color:var(--txt);font-size:14px;margin:18px 0 8px}
+  .doc h3:first-child{margin-top:0}
+  .doc code{background:#0d1626;border:1px solid #22304a;border-radius:4px;padding:1px 5px;
+            font-family:Consolas,monospace;font-size:12px;color:#9fd0ff}
+  .doc ul{margin:6px 0 6px 18px;padding:0}
+  .doc li{margin:4px 0}
+  .doc table{font-size:12.5px}
+  .yes{color:#7fd6a0;font-weight:600}
+  .no{color:#ff9b9b}
   /* 处理进度 */
   #prog{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:60;min-width:340px;
         background:#131d2e;border:1px solid #2c4160;border-radius:12px;padding:12px 16px;
@@ -98,6 +150,63 @@
     <input type="file" id="file" accept="video/*" multiple hidden>
   </header>
 
+  <nav class="nav" id="nav">
+    <button data-p="home" class="on">首页</button>
+    <button data-p="detect">视频检测</button>
+    <button data-p="feat">特征分析</button>
+    <button data-p="data">数据与 Excel</button>
+    <button data-p="exp">模型实验</button>
+    <button data-p="about">系统说明</button>
+  </nav>
+
+  <section id="pg-home" class="page on">
+    <div class="card">
+      <h3>系统概览</h3>
+      <div class="kpis">
+        <div class="kpi"><div class="k">推理状态</div><div class="v" id="kState">待机</div></div>
+        <div class="kpi"><div class="k">当前模型</div><div class="v" id="kModel" style="font-size:18px">规则系统</div></div>
+        <div class="kpi"><div class="k">输入视频</div><div class="v" id="kVideo" style="font-size:15px">—</div></div>
+        <div class="kpi"><div class="k">已检测事件</div><div class="v" id="kEvents">0</div></div>
+        <div class="kpi"><div class="k">输入 FPS</div><div class="v" id="kFps">—</div></div>
+        <div class="kpi"><div class="k">单窗推理耗时</div><div class="v" id="kProc" style="font-size:18px">—</div></div>
+      </div>
+      <div class="doc" style="font-size:12.5px">
+        <b>三步上手</b>：① 右上「＋ 添加视频」上传，或直接把视频拖进窗口；
+        ② 在「视频检测」页把「检测算法」切到 <code>MLP</code> 或 <code>TCN</code>；
+        ③ 右侧看三分类概率与报警事件，下方看事件日志。
+        <br><span style="color:#7f95b3">规则系统免训练、可解释；MLP/TCN 调用真实权重做五折集成推理，纯 CPU。</span>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:18px">
+      <div class="card">
+        <h3>它到底怎么判断（五级链路）</h3>
+        <table>
+          <thead><tr><th style="width:26px">#</th><th style="width:150px">关卡</th><th>参数</th><th style="width:120px">不过怎么办</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>形态越界</td><td>人体框宽高比 <code>&gt; 1.25</code></td><td>1.10~1.25 登记不立案</td></tr>
+            <tr><td>2</td><td>时间持续</td><td>连续 <code>≥ 5 帧</code>（25fps≈0.20s / 30fps≈0.17s）</td><td>视为抖动撤销</td></tr>
+            <tr><td>3</td><td>因果前置</td><td>回看 <code>1.5s</code> 有直立证据（宽高比&lt;1.10 或髋部抬升&gt;0.06）</td><td>排除「一开始就躺着」</td></tr>
+            <tr><td>4</td><td>双路去重</td><td>A 路骨架 / B 路前景，相距 <code>&lt; 1.0s</code> 合并</td><td>记为独立事件</td></tr>
+            <tr><td>5</td><td>能量门控</td><td>峰值比 <code>≥ 2.48</code> <b>或</b> 质心下沉 <code>≥ 0.235</code></td><td>否决（疑似倒地）</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:10px;font-size:11.5px;color:#63799a;line-height:1.7">
+          深度模型走另一条路：33 关键点 → 235 维因果特征 → 按秒建窗 → 三分类（正常 / 跌倒 / 主动躺下）。
+        </div>
+      </div>
+      <div class="card">
+        <h3>当前模型加载状态</h3>
+        <div id="modelstat" style="font-size:12.5px;line-height:2">检测中…</div>
+        <div style="margin-top:10px;font-size:11.5px;color:#7f95b3;line-height:1.7">
+          权重来自 <code>acceptance/models/</code>，五折交叉验证各一份；推理时逐折前向再平均。
+          缺失时这里会明确标出，不会静默退回规则系统。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pg-detect" class="page">
   <div class="grid">
     <div class="stack">
       <div class="card">
@@ -131,6 +240,23 @@
     </div>
 
     <div class="stack">
+    <div class="card" id="modecard">
+      <h3>检测算法</h3>
+      <div class="modesel" id="modesel">
+        <button data-mode="rule" class="on">规则系统</button>
+        <button data-mode="mlp">MLP</button>
+        <button data-mode="tcn">TCN</button>
+      </div>
+      <div class="mstat" id="modestate">—</div>
+      <div class="probs" id="probs">
+        <div class="prow"><span>正常活动</span><div class="pbar"><i id="pn"></i></div><b id="pnv">—</b></div>
+        <div class="prow"><span>主动躺下</span><div class="pbar"><i id="pl"></i></div><b id="plv">—</b></div>
+        <div class="prow"><span>跌倒</span><div class="pbar"><i id="pf"></i></div><b id="pfv">—</b></div>
+      </div>
+      <div class="mt" id="mtime">—</div>
+      <div id="mwarn"></div>
+    </div>
+
     <div class="card">
       <h3>实时状态</h3>
       <div class="state-row">
@@ -189,11 +315,90 @@
       <tbody id="log"></tbody>
     </table>
   </div>
+  </section>
 
-  <div class="card" id="acccard" style="margin-top:18px;display:none">
-    <h3>验收交付数据 <span style="font-size:12px;color:#7f95b3;font-weight:400">10 段视频 · 逐帧指标 · 模型训练结果</span></h3>
-    <div id="accbody" style="font-size:12.5px;line-height:1.9">加载中…</div>
-  </div>
+  <section id="pg-feat" class="page">
+    <div class="card">
+      <h3>逐帧指标曲线 <span style="font-size:12px;color:#7f95b3;font-weight:400">数据来自当前视频的逐帧 trace，红线为跌倒事件时刻</span></h3>
+      <div class="chgrid">
+        <div class="chg"><h4>人体框宽高比（&gt;1.25 判横躺）</h4><div class="lg" id="l1">—</div><canvas id="c1" height="150"></canvas></div>
+        <div class="chg"><h4>髋部高度（越大越低）</h4><div class="lg" id="l2">—</div><canvas id="c2" height="150"></canvas></div>
+        <div class="chg"><h4>躯干与竖直夹角（°）</h4><div class="lg" id="l3">—</div><canvas id="c3" height="150"></canvas></div>
+        <div class="chg"><h4>帧差运动能量</h4><div class="lg" id="l4">—</div><canvas id="c4" height="150"></canvas></div>
+        <div class="chg"><h4>人体中心 y（下坠方向）</h4><div class="lg" id="l5">—</div><canvas id="c5" height="150"></canvas></div>
+        <div class="chg"><h4>归一化运动速度</h4><div class="lg" id="l6">—</div><canvas id="c6" height="150"></canvas></div>
+      </div>
+      <div class="legend" style="margin-top:12px">
+        <span>横轴 = 时间（秒）　纵轴 = 指标原值</span>
+        <span style="color:#ff8a8a">▎红色竖线 = 规则系统确认的跌倒时刻</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <h3>深度模型：跌倒概率曲线</h3>
+      <div id="dlcurvebox" style="font-size:12.5px;color:#7f95b3;line-height:1.9">切换到 MLP 或 TCN 后显示</div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <h3>逐帧数值（当前时刻）</h3>
+      <table>
+        <thead><tr><th>指标</th><th>当前值</th><th>含义</th><th>是否进入模型</th></tr></thead>
+        <tbody id="feattab"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="pg-data" class="page">
+    <div class="card" id="acccard" style="margin-top:0">
+      <h3>验收交付数据 <span style="font-size:12px;color:#7f95b3;font-weight:400">10 段视频 · 逐帧指标 · 模型训练结果</span></h3>
+      <div id="accbody" style="font-size:12.5px;line-height:1.9">加载中…</div>
+    </div>
+  </section>
+
+  <section id="pg-exp" class="page">
+    <div class="card">
+      <h3>模型实验对比 <span style="font-size:12px;color:#7f95b3;font-weight:400">全部为真实运行结果，区分「历史实验」与「网页实时推理」</span></h3>
+      <div id="expbody" style="font-size:12.5px;line-height:1.9">加载中…</div>
+    </div>
+  </section>
+
+  <section id="pg-about" class="page">
+    <div class="card doc">
+      <h3>一、技术架构</h3>
+      <ul>
+        <li><b>规则系统</b>（<code>fall_detect.py</code>）：MediaPipe Pose 骨架形态 + MOG2 前景几何 + B2 兜底，五级串联判定，免训练、可解释，纯 CPU。</li>
+        <li><b>特征层</b>（<code>dl/data/</code>）：33 关键点 → 7 通道（x/y/可见度/速度/相对髋坐标）× 33 + 4 全局量 = <b>235 维</b>，全部因果差分。</li>
+        <li><b>深度模型</b>（<code>dl/models/</code>）：MLP（窗口 mean+std 池化，61 K 参数）、因果 TCN（dilation 1/2/4/8，115 K 参数）、ST-GCN（实验性，47 K）。</li>
+        <li><b>推理</b>（<code>dl/infer.py</code> + <code>dl/registry.py</code>）：五折权重各带自己的归一化参数，逐折前向后概率平均。</li>
+      </ul>
+
+      <h3>二、判定流程（规则模式）</h3>
+      <div>形态越界 → 时间持续 → 因果前置 → 双路去重 → 能量门控 → 事件输出。任一级不过即丢弃该帧。</div>
+
+      <h3>三、模型原理（深度模式）</h3>
+      <div>
+        对每帧提取 33 个关键点，按「秒」切出 1.0 s 窗口（25 fps → 25 帧，30 fps → 30 帧，时间跨度一致），
+        窗口末帧给出三分类概率：<b>正常活动 / 跌倒 / 主动躺下</b>。
+        窗口只覆盖 <code>[t-W+1, t]</code>，不含未来帧；因果性由自动化测试保证（延长序列后早期输出不变）。
+      </div>
+
+      <h3>四、数据来源</h3>
+      <ul>
+        <li>URFD 公开数据集（30 段跌倒 / 40 段日常活动，固定俯拍机位），CC BY-NC-SA 4.0。</li>
+        <li>课内两段视频：<code>1.mp4</code>（30 fps 后倒）、<code>2.mp4</code>（25 fps 前扑）。</li>
+        <li>逐帧真实标签取自 URFD 官方 CSV（-1 跌倒前 / 0 倒地过程 / 1 倒地后），无标注帧记 -2，<b>不用模型预测替代</b>。</li>
+      </ul>
+
+      <h3>五、已知局限</h3>
+      <ul>
+        <li><b>跨机位</b>：训练分布是 320×240 俯拍远景。近景小目标若姿态检出率低（如 <code>1.mp4</code> 仅 34%），深度模型输入不足，结论应视为无效而非「未检测到」。</li>
+        <li><b>样本量</b>：验收子集仅 10 段 / 152 窗口，F1 的 95% 置信区间较宽，模型间细微差距不显著。</li>
+        <li><b>场景</b>：单人、固定机位、无蹲下/坐下/弯腰等近似负样本。</li>
+        <li><b>离线分析</b>：本页是「整段视频抽完关键点再滑窗」，不是摄像头实时流式处理。</li>
+        <li><b>ST-GCN</b>：事件级 F1 0.696，明显低于 TCN，仅作实验保留，不作为可选检测模式。</li>
+      </ul>
+    </div>
+  </section>
 
   <footer>计算机视觉课程任务 · 双路特征融合跌倒检测 · 免训练规则模型 · 纯 CPU 推理</footer>
 </div>
@@ -256,6 +461,9 @@ async function select(id){
   $("dur").textContent=dur.toFixed(2)+"s";
   $("meta").textContent=`${data.w}×${data.h} · ${data.fps}fps · ${data.frames}帧 · ${(data.meta&&data.meta.codec)||"h264"}`;
   renderTimeline(); renderLog(); renderVerdict();
+  updateModePanel(); updateHome();
+  const pf=document.getElementById("pg-feat");
+  if(pf&&pf.classList.contains("on")) drawAllCharts();
 }
 
 async function removeVideo(id){
@@ -341,6 +549,23 @@ function renderLog(){
 }
 
 function renderVerdict(){
+  if(MODE!=="rule"){
+    const r=dlOf(MODE);
+    $("cnt").textContent = r&&r.events?r.events.length:0;
+    if(!r){
+      $("evlist").innerHTML=`<div style="color:#7f95b3">该视频尚未运行 ${MODE.toUpperCase()}，点上方「立即推理」</div>`;
+    }else if(r.error){
+      $("evlist").innerHTML=`<div style="color:#ff9b9b">推理失败：${r.error}</div>`;
+    }else if(!r.events.length){
+      $("evlist").innerHTML=`<div style="color:#8fa8c8">未检出跌倒（${r.n_windows} 个窗口）</div>`;
+    }else{
+      $("evlist").innerHTML=r.events.map(e=>
+        `<div style="margin-top:4px">跌倒发生于 <span class="t">${e.t_start.toFixed(2)} s</span>　
+         <span class="tag">${MODE.toUpperCase()}</span>
+         <span style="color:#8fa8c8">峰值 p=${e.peak_prob}</span></div>`).join("");
+    }
+    return;
+  }
   $("cnt").textContent=data.fall_count;
   const ev=data.events||[], rj=data.rejected||[];
   const line=(e,rej)=>`<div style="margin-top:4px${rej?';opacity:.78':''}">${rej?'疑似倒地（能量门控否决）于':'跌倒发生于'} <span class="t">${e.t.toFixed(2)} s</span>　<span class="tag">${e.route}</span></div>`;
@@ -372,6 +597,12 @@ function tick(){
     set("vhip","bhip",f.hip||0,1.0,f.hip!=null?f.hip.toFixed(3):"—");
     set("vang","bang",f.ang||0,90,f.ang!=null?f.ang.toFixed(1)+"°":"—");
     set("ven","ben",f.energy||0,1.2,f.energy!=null?f.energy.toFixed(2):"—");
+  }
+  updateProbs(t);
+  const pf=document.getElementById("pg-feat");
+  if(pf&&pf.classList.contains("on")&&frames.length){
+    const now=performance.now();
+    if(!window.__ftLast||now-window.__ftLast>300){ window.__ftLast=now; renderFeatTable(); }
   }
   requestAnimationFrame(tick);
 }
@@ -456,12 +687,10 @@ window.addEventListener("drop",e=>{
 });
 
 /* 验收数据面板：只读展示 acceptance/ 下的真实产物 */
-$("accbtn").addEventListener("click", async()=>{
-  const card=$("acccard"); const on=card.style.display!=="none";
-  card.style.display = on ? "none" : "block";
-  if(on || card.dataset.loaded) return;
-  card.dataset.loaded="1";
+async function loadAcc(){
   const box=$("accbody");
+  if(box.dataset.loaded) return;
+  box.dataset.loaded="1";
   try{
     const r=await fetch("api/acceptance"); const d=await r.json();
     if(!d.ready){ box.innerHTML=`<div style="color:#ffb4a2">${d.hint||"验收数据未生成"}</div>`; return; }
@@ -504,12 +733,360 @@ $("accbtn").addEventListener("click", async()=>{
     h+=`<div style="color:#7f95b3;margin-top:10px;font-size:11.5px">选择标准：${esc(d.selection_rule)}　|　标签来源：${esc(d.label_source)}</div>`;
     box.innerHTML=h;
   }catch(e){ box.innerHTML=`<div style="color:#ffb4a2">加载失败：${e}</div>`; }
-});
+}
+
+/* ================= 页面切换 ================= */
+let MODE="rule", MODELSTAT=null, EXP_LOADED=false;
+
+function setPage(p){
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));
+  document.querySelectorAll(".page").forEach(s=>s.classList.toggle("on",s.id==="pg-"+p));
+  if(p==="feat") drawAllCharts();
+  if(p==="exp") loadExperiments();
+  if(p==="data") loadAcc();
+  if(p==="home"){ loadModelStat(); updateHome(); }
+}
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>setPage(b.dataset.p));
+$("accbtn").onclick=()=>setPage("data");
+
+/* ================= 模型状态 ================= */
+async function loadModelStat(){
+  try{
+    const r=await fetch("api/models"); const j=await r.json();
+    MODELSTAT=j;
+    const box=$("modelstat");
+    const stBadge=s=>s==="ok"?`<span class="yes">● 已加载</span>`
+        :s==="missing"?`<span class="no">● 权重缺失</span>`
+        :s==="incompatible"?`<span class="no">● 配置不匹配</span>`
+        :`<span class="no">● 加载失败</span>`;
+    let h="";
+    for(const [k,v] of Object.entries(j.models)){
+      h+=`<div><b>${v.label}</b>　${stBadge(v.state)}
+          <div style="color:#7f95b3;font-size:11.5px;margin:2px 0 8px">
+          ${v.state==="ok"?`权重集 <code>${v.weights_set}</code> · 输入 ${v.expected_dim} 维 · 5 折集成`:`${v.reason}`}</div></div>`;
+    }
+    box.innerHTML=h;
+    // 不可用的模型按钮置灰，避免点了才报错
+    document.querySelectorAll("#modesel button").forEach(b=>{
+      const m=b.dataset.mode;
+      if(m==="rule") return;
+      const ok=j.models[m] && j.models[m].available;
+      b.disabled=!ok;
+      b.title=ok?`${j.models[m].weight_set_label||""}`:(j.models[m]?j.models[m].reason:"不可用");
+    });
+  }catch(e){ $("modelstat").textContent="模型状态读取失败："+e; }
+}
+
+/* ================= 检测模式 ================= */
+function setMode(m){
+  MODE=m;
+  document.querySelectorAll("#modesel button").forEach(b=>b.classList.toggle("on",b.dataset.mode===m));
+  updateModePanel();
+  renderVerdict();
+  updateHome();
+}
+document.querySelectorAll("#modesel button").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+
+function dlOf(m){
+  if(!data||!data.dl) return null;
+  return data.dl[m] || null;
+}
+
+function curCount(){
+  if(MODE==="rule") return data?data.fall_count:0;
+  const r=dlOf(MODE);
+  return r&&r.events?r.events.length:0;
+}
+
+function updateHome(){
+  $("kModel").textContent = MODE==="rule"?"规则系统":MODE.toUpperCase();
+  $("kState").textContent = activeJob?"处理中":(data?"已加载":"待机");
+  $("kVideo").textContent = data?(data.name||"—"):"—";
+  $("kEvents").textContent = curCount();
+  $("kFps").textContent = data&&data.fps?data.fps:"—";
+  const r=MODE==="rule"?null:dlOf(MODE);
+  $("kProc").textContent = r&&r.ms_per_window?r.ms_per_window.toFixed(2)+" ms":"—";
+}
+
+function updateModePanel(){
+  const box=$("modestate"), mt=$("mtime"), warn=$("mwarn");
+  warn.innerHTML="";
+  if(MODE==="rule"){
+    box.innerHTML=`<b>规则系统</b>　五级串联判定，无可学习参数`;
+    mt.textContent=data?`事件 ${(data.events||[]).length} 次 · 门控否决 ${(data.rejected||[]).length} 次 · 事件日志见下方`:"—";
+    ["pn","pl","pf"].forEach(id=>$(id).style.width="0%");
+    ["pnv","plv","pfv"].forEach(id=>$(id).textContent="—");
+    $("probs").style.opacity=".35";
+    drawDlCurve();
+    return;
+  }
+  $("probs").style.opacity="1";
+  if(!data){ box.textContent="先选择或上传一段视频"; return; }
+  const r=dlOf(MODE);
+  if(!r){
+    box.innerHTML=`<b>${MODE.toUpperCase()}</b>　该视频尚未运行此模型
+      <div style="margin-top:6px"><button class="upbtn" id="runbtn">▶ 立即推理</button></div>`;
+    mt.textContent="";
+    const btn=$("runbtn"); if(btn) btn.onclick=()=>runInfer(MODE);
+    drawDlCurve();
+    return;
+  }
+  if(r.error){
+    box.innerHTML=`<b>${MODE.toUpperCase()}</b>　<span class="no">推理失败</span><div style="color:#ff9b9b;font-size:11.5px;margin-top:4px">${r.error}</div>`;
+    return;
+  }
+  box.innerHTML=`<b>${MODE.toUpperCase()}</b>　五折集成 · 窗口 ${r.win}s / 步长 ${r.stride}s<br>
+     窗口数 ${r.n_windows} · 报警阈值 p≥${r.thr} · 姿态检出率 ${(100*r.pose_rate).toFixed(0)}%`;
+  mt.textContent=`单窗推理 ${r.ms_per_window} ms · 特征 ${r.feature_dim} 维 · 事件 ${(r.events||[]).length} 次`;
+  if(r.warn_pose) warn.innerHTML=`<div class="warnbox">⚠ ${r.warn_pose}</div>`;
+  else if(r.warn) warn.innerHTML=`<div class="warnbox">⚠ ${r.warn}</div>`;
+  drawDlCurve();
+}
+
+async function runInfer(m){
+  if(!data) return;
+  try{
+    showProg("提交推理…",0.05,`${data.name} · ${m.toUpperCase()}`);
+    const r=await fetch("api/infer",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:data.name, model:m})});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
+    activeJob=j.job; startPoll();
+  }catch(e){ showProg("推理失败",1,String(e)); setTimeout(hideProg,4000); }
+}
+
+/* 窗口定位：times 是窗口**结束**时刻，取最后一个 ≤ t 的窗口 */
+function windowAt(t){
+  const r=dlOf(MODE); if(!r||!r.times||!r.times.length) return null;
+  let lo=0, hi=r.times.length-1, ans=0;
+  while(lo<=hi){ const m=(lo+hi)>>1; if(r.times[m]<=t+1e-6){ans=m;lo=m+1;} else hi=m-1; }
+  return ans;
+}
+
+function updateProbs(t){
+  const r=MODE==="rule"?null:dlOf(MODE);
+  if(!r||!r.probs||!r.probs.length){
+    ["pn","pl","pf"].forEach(id=>$(id).style.width="0%");
+    ["pnv","plv","pfv"].forEach(id=>$(id).textContent="—");
+    return;
+  }
+  const i=windowAt(t), p=r.probs[i];
+  const set=(bid,vid,v)=>{ $(bid).style.width=(v*100).toFixed(1)+"%";
+                           $(vid).textContent=v.toFixed(3); };
+  set("pn","pnv",p[0]); set("pl","plv",p[2]); set("pf","pfv",p[1]);
+
+  // 实时状态大字改为「该窗口的模型预测」，而不是规则系统的动作段
+  // 注意索引顺序与后端一致：0=正常, 1=跌倒, 2=主动躺下
+  const cls=[0,1,2].reduce((a,b)=>p[b]>p[a]?b:a,0);
+  const names=["正常活动","跌倒","主动躺下"];
+  const colors=["var(--stand)","var(--down)","var(--tilt)"];
+  $("st").textContent=names[cls]; $("st").style.color=colors[cls];
+  const inEv=(r.events||[]).some(e=>t>=e.t_start-0.01&&t<=e.t_end+0.01);
+  $("badge").innerHTML=inEv?`<span class="fall-badge">⚠ ${MODE.toUpperCase()} 报警区间</span>`:
+    (r.warn_pose?`<span class="fall-badge" style="background:rgba(242,153,74,.14);color:#ffcf7a;border-color:rgba(242,153,74,.5)">⚠ 姿态输入不足</span>`:"");
+}
+
+/* ================= 特征曲线 ================= */
+function drawChart(cid, lid, key, fmt, thr, forcedMax){
+  const cv=$(cid); if(!cv) return;
+  const W=cv.clientWidth||600, H=150, dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr; cv.height=H*dpr; cv.style.height=H+"px";
+  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const pad={l:38,r:8,t:10,b:16}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+  g.strokeStyle="#1d2739"; g.lineWidth=1; g.font="10px Consolas"; g.fillStyle="#5f7695";
+  const vals=(frames||[]).map(f=>f[key]).filter(v=>v!=null&&isFinite(v));
+  if(!vals.length){ $(lid).textContent="—"; g.fillText("无数据",pad.l+4,pad.t+14); return; }
+  const vmax=forcedMax||Math.max(...vals)*1.15||1;
+  for(let i=0;i<=4;i++){
+    const y=pad.t+ih*i/4;
+    g.beginPath(); g.moveTo(pad.l,y); g.lineTo(pad.l+iw,y); g.stroke();
+    g.fillText((vmax*(1-i/4)).toFixed(vmax<2?2:1), 2, y+3);
+  }
+  const xs=t=>pad.l+(t/dur)*iw, ys=v=>pad.t+ih*(1-Math.min(1,v/vmax));
+  if(thr!=null){
+    g.strokeStyle="rgba(242,201,76,.5)"; g.setLineDash([4,4]);
+    g.beginPath(); g.moveTo(pad.l,ys(thr)); g.lineTo(pad.l+iw,ys(thr)); g.stroke();
+    g.setLineDash([]);
+  }
+  g.strokeStyle="#4c9aff"; g.lineWidth=1.6; g.beginPath();
+  let started=false;
+  (frames||[]).forEach(f=>{
+    const v=f[key];
+    if(v==null||!isFinite(v)){ started=false; return; }
+    const x=xs(f.t), y=ys(v);
+    if(!started){ g.moveTo(x,y); started=true; } else g.lineTo(x,y);
+  });
+  g.stroke();
+  g.strokeStyle="rgba(235,87,87,.85)"; g.lineWidth=1.2;
+  (data.events||[]).forEach(e=>{ const x=xs(e.t); g.beginPath(); g.moveTo(x,pad.t); g.lineTo(x,H-pad.b); g.stroke(); });
+  g.fillStyle="#5f7695"; g.fillText("0s", pad.l, H-4);
+  g.fillText(dur.toFixed(1)+"s", W-pad.r-30, H-4);
+  const mx=Math.max(...vals);
+  $(lid).textContent="峰 "+fmt(mx);
+}
+
+function drawAllCharts(){
+  if(!frames||!frames.length){
+    ["l1","l2","l3","l4","l5","l6"].forEach(id=>$(id).textContent="—"); return;
+  }
+  drawChart("c1","l1","asp", v=>v.toFixed(2), 1.25, 3.2);
+  drawChart("c2","l2","hip", v=>v.toFixed(3), null, 1.0);
+  drawChart("c3","l3","ang", v=>v.toFixed(0)+"°", null, 90);
+  drawChart("c4","l4","energy", v=>v.toFixed(2), 0.5, 1.5);
+  drawChart("c5","l5","cy", v=>v.toFixed(3), null, 1.0);
+  drawChart("c6","l6","v", v=>v.toFixed(3), null, null);
+  renderFeatTable();
+}
+
+function renderFeatTable(){
+  let f=frameAt(v.currentTime||0); if(!f) return;
+  // 当前帧某指标为空（该帧没检到姿态）时，回退到最近 30 帧内的上一个有效值，
+  // 否则整张表全是「—」，看起来像坏了
+  const pick=(k)=>{
+    if(f[k]!=null&&isFinite(f[k])) return f[k];
+    const i=frames.indexOf(f);
+    for(let j=i-1;j>=Math.max(0,i-30);j--){
+      const val=frames[j][k];
+      if(val!=null&&isFinite(val)) return val;
+    }
+    return null;
+  };
+  const g=(k,d)=>pick(k)!=null?pick(k).toFixed(d):"—";
+  const rows=[
+    ["人体框宽高比", g("asp",3), ">1.25 判横躺（规则）", "间接"],
+    ["髋部高度", g("hip",3), "越大越低，下坠信号", "是"],
+    ["躯干与竖直夹角", pick("ang")!=null?g("ang",1)+"°":"—", "0°=直立，90°=水平", "否"],
+    ["帧差运动能量", g("energy",3), ">0.5 且持续 6 帧才解锁", "否"],
+    ["人体中心 y", g("cy",3), "整体下坠方向", "间接"],
+    ["归一化速度", g("v",3), "相邻帧中心位移 × fps", "间接"],
+  ];
+  $("feattab").innerHTML=rows.map(r=>
+    `<tr><td>${r[0]}</td><td class="t">${r[1]}</td><td style="color:#a9bcd6">${r[2]}</td>
+     <td>${r[3]==="是"?'<span class="yes">是</span>':r[3]==="间接"?'<span style="color:#f2c94c">间接</span>':'<span style="color:#7f95b3">否</span>'}</td></tr>`).join("");
+}
+
+/* 深度模型概率曲线 */
+function drawDlCurve(){
+  const box=$("dlcurvebox");
+  if(MODE==="rule"){ box.innerHTML='<span style="color:#7f95b3">切换到 MLP 或 TCN 后显示</span>'; return; }
+  const r=dlOf(MODE);
+  if(!r||!r.probs||!r.probs.length){ box.innerHTML='<span style="color:#7f95b3">该视频尚未运行此模型</span>'; return; }
+  box.innerHTML=`<div class="lg" style="font-size:11px;color:#63799a;margin-bottom:6px">
+      纵轴 = 三分类概率　横轴 = 窗口结束时刻（秒）　红色竖线 = 报警事件　阈值 p≥${r.thr}</div>
+    <canvas id="cdl" height="170"></canvas><div id="lcdl"></div>`;
+  const cv=$("cdl"), W=cv.clientWidth||600, H=170, dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr; cv.height=H*dpr; cv.style.height=H+"px";
+  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const pad={l:34,r:8,t:10,b:18}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+  g.strokeStyle="#1d2739"; g.font="10px Consolas"; g.fillStyle="#5f7695";
+  for(let i=0;i<=4;i++){ const y=pad.t+ih*i/4;
+    g.beginPath(); g.moveTo(pad.l,y); g.lineTo(pad.l+iw,y); g.stroke();
+    g.fillText((1-i/4).toFixed(1),2,y+3); }
+  const tmax=r.times[r.times.length-1]||1;
+  const xs=t=>pad.l+(t/tmax)*iw, ys=v=>pad.t+ih*(1-v);
+  const series=[["p_normal","#38c172",0],["p_fall","#eb5757",1],["p_lying","#f2c94c",2]];
+  series.forEach(([name,color,idx])=>{
+    g.strokeStyle=color; g.lineWidth=1.8; g.beginPath();
+    r.probs.forEach((p,i)=>{ const x=xs(r.times[i]), y=ys(p[idx]);
+      i?g.lineTo(x,y):g.moveTo(x,y); });
+    g.stroke();
+  });
+  g.strokeStyle="rgba(255,255,255,.35)"; g.setLineDash([3,3]);
+  g.beginPath(); g.moveTo(pad.l,ys(r.thr)); g.lineTo(pad.l+iw,ys(r.thr)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle="rgba(235,87,87,.9)"; g.lineWidth=1.2;
+  (r.events||[]).forEach(e=>{ const x=xs(e.t_start); g.beginPath();
+    g.moveTo(x,pad.t); g.lineTo(x,H-pad.b); g.stroke(); });
+  g.fillStyle="#5f7695"; g.fillText("0s",pad.l,H-4); g.fillText(tmax.toFixed(1)+"s",W-pad.r-34,H-4);
+  $("lcdl").innerHTML=`<div class="legend" style="margin-top:6px">
+      <span><i style="background:#38c172"></i>正常活动</span>
+      <span><i style="background:#eb5757"></i>跌倒</span>
+      <span><i style="background:#f2c94c"></i>主动躺下</span>
+      ${(r.events||[]).map(e=>`<span style="color:#ff9b9b">报警 ${e.t_start}–${e.t_end}s（峰值 ${e.peak_prob}）</span>`).join("")}
+    </div>`;
+}
+
+/* ================= 模型实验页 ================= */
+async function loadExperiments(){
+  if(EXP_LOADED) return;
+  EXP_LOADED=true;
+  const box=$("expbody");
+  try{
+    const r=await fetch("api/experiments"); const d=await r.json();
+    if(!r.ok){ box.innerHTML=`<div style="color:#ffb4a2">${d.error||"无档案"}</div>`; return; }
+    const pct=v=>(v==null?"—":(v*100).toFixed(1)+"%");
+    const f4=v=>(v==null?"—":v.toFixed(4));
+    let h=`<div style="color:#8fa8c8;margin-bottom:10px">
+      档案生成：${d.generated_at}　|　共 ${d.records.length} 条真实运行记录</div>
+      <div style="background:rgba(242,201,76,.10);border:1px solid rgba(242,201,76,.4);
+                  border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;line-height:1.8;color:#ffcf7a">
+      <b>两种口径必须分开看</b>　
+      <code>nested</code>：内层验证折选轮次，外层测试折只在最后评一次（可信）。　
+      <code>outer</code>：旧口径，外层测试折参与早停选轮，<b>指标偏乐观</b>，仅用于追溯。
+      </div>`;
+
+    const groups={};
+    d.records.forEach(x=>{ (groups[x.subset]=groups[x.subset]||[]).push(x); });
+    for(const [subset,rows] of Object.entries(groups)){
+      h+=`<div style="font-weight:600;margin:16px 0 6px">${subset}</div>`;
+      h+=`<table><thead><tr><th>模型</th><th>窗口</th><th>口径</th><th>Macro-F1</th><th>95% CI</th>
+          <th>准确率</th><th>跌倒 P / R</th><th>主动躺下→跌倒</th><th>参数</th><th>单窗</th></tr></thead><tbody>`;
+      rows.forEach(x=>{
+        const warn=x.cv!=="nested";
+        h+=`<tr${warn?' style="opacity:.72"':''}>
+          <td>${(x.model||"").toUpperCase()}</td><td>${x.win}s<span style="color:#63799a">（${x.windows} 窗）</span></td>
+          <td>${x.cv==="nested"?'<span class="yes">nested</span>':'<span style="color:#f2c94c">outer（偏乐观）</span>'}</td>
+          <td><b>${f4(x.macro_f1)}</b></td>
+          <td>${x.ci95[0]==null?"—":x.ci95[0].toFixed(3)+" ~ "+x.ci95[1].toFixed(3)}</td>
+          <td>${pct(x.accuracy)}</td>
+          <td>${pct(x.fall.precision)} / ${pct(x.fall.recall)}</td>
+          <td>${pct(x.lying_false_fall)}</td>
+          <td>${x.params?x.params.toLocaleString():"—"}</td>
+          <td>${x.ms_per_window!=null?x.ms_per_window.toFixed(2)+" ms":"—"}</td></tr>`;
+      });
+      h+=`</tbody></table>`;
+    }
+
+    // 混淆矩阵（取第一条 nested 记录各一个）
+    const picks={};
+    d.records.filter(x=>x.cv==="nested"&&x.confusion).forEach(x=>{ picks[x.model]=x; });
+    if(Object.keys(picks).length){
+      h+=`<div style="font-weight:600;margin:18px 0 6px">混淆矩阵（nested 口径，行=真实，列=预测）</div>`;
+      h+=`<div style="display:flex;gap:18px;flex-wrap:wrap">`;
+      const names=["正常","跌倒","躺下"];
+      Object.entries(picks).forEach(([m,x])=>{
+        h+=`<div><div style="font-size:12px;color:#8fa8c8;margin-bottom:4px">${m.toUpperCase()}</div>
+          <table style="width:auto"><thead><tr><th></th>${names.map(n=>`<th>${n}</th>`).join("")}</tr></thead><tbody>`;
+        x.confusion.forEach((row,i)=>{
+          h+=`<tr><td style="color:#8fa8c8">${names[i]}</td>`+
+             row.map((v,j)=>`<td style="text-align:center;${i===j?"color:#7fd6a0;font-weight:700":v?"color:#ff9b9b":""}">${v}</td>`).join("")+`</tr>`;
+        });
+        h+=`</tbody></table></div>`;
+      });
+      h+=`</div>`;
+    }
+
+    h+=`<div style="margin-top:16px;color:#7f95b3;font-size:11.5px;line-height:1.8">
+      网页「视频检测」页的实时推理用的是 <code>acceptance/models_nested/</code> 五折权重，
+      与上表 nested 行同源；它<b>不是</b>把 off-line OOF 结果贴上来，每次都是真实前向计算。</div>`;
+    box.innerHTML=h;
+  }catch(e){ box.innerHTML=`<div style="color:#ffb4a2">加载失败：${e}</div>`; }
+}
 
 /* 启动 */
+async function applyHash(){
+  const h=(location.hash||"").replace(/^#/,"");
+  if(!h) return;
+  const [pg,mode,vid]=h.split(",");
+  if(vid){ try{ await select(decodeURIComponent(vid)); }catch(e){} }
+  if(mode) setMode(mode);
+  if(pg) setPage(pg);
+}
 (async()=>{
+  await loadModelStat();
   await loadList(true);
   if(!LIST.length){ $("st").textContent="—"; }
+  updateHome();
+  await applyHash();
   tick();
   // 有历史任务未完成时自动续接
   try{

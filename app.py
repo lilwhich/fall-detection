@@ -2,6 +2,7 @@
 """
 跌倒检测演示台 · 本地服务
     静态页面 + 视频列表 + 上传新视频 + 后台处理队列(带进度) + 删除
+    + 三种检测模式：规则 / MLP / TCN（深度学习为真实权重推理）
 
 启动: python app.py [端口]
      默认 http://127.0.0.1:8765
@@ -10,6 +11,7 @@ import os, re, sys, json, time, queue, threading, traceback, mimetypes, urllib.p
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 import pipeline
+from dl import registry as REG
 
 BASE = pipeline.BASE
 VIDEOS = pipeline.VIDEOS
@@ -20,13 +22,44 @@ JOBS = {}
 JOB_Q = queue.Queue()
 OUTPUT_LOCK = threading.Lock()      # 处理任务串行执行，避免抢 CPU
 
+MAX_UPLOAD = 300 * 1024 * 1024      # 单个上传上限 300 MB
+ALLOWED_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
+JOB_KEEP = 50                       # 内存里最多保留的作业记录数
+JOB_TTL = 3600                      # 完成超过 1 小时的作业记录清理掉
+LOG_PATH = os.path.join(OUTPUT, "inference_log.jsonl")
+
+
+def _log_event(rec):
+    """推理日志落盘（JSON Lines），每段视频每次处理一条。"""
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def _prune_jobs():
+    """清掉完成很久的作业记录，避免长期运行内存里堆满。"""
+    now = time.time()
+    dead = [k for k, j in JOBS.items()
+            if j.get("finished") and now - j["finished"] > JOB_TTL]
+    for k in dead:
+        JOBS.pop(k, None)
+    if len(JOBS) > JOB_KEEP:
+        for k, _ in sorted(JOBS.items(), key=lambda kv: kv[1]["created"])[:len(JOBS) - JOB_KEEP]:
+            if JOBS[k].get("finished"):
+                JOBS.pop(k, None)
+
 
 # ---------------------------------------------------------------- 任务队列
-def new_job(name, path):
+def new_job(name, path, kind="process", models=()):
     jid = "j%d" % int(time.time() * 1000 % 100000000)
-    JOBS[jid] = {"id": jid, "name": name, "path": path, "state": "queued",
+    JOBS[jid] = {"id": jid, "name": name, "path": path, "kind": kind,
+                 "models": list(models), "state": "queued",
                  "progress": 0.0, "stage": "排队中", "error": None,
                  "created": time.time(), "finished": None, "meta": None}
+    _prune_jobs()
     JOB_Q.put(jid)
     return jid
 
@@ -38,32 +71,98 @@ def job_worker():
         if not job:
             continue
         job["state"] = "running"
+        t0 = time.time()
         try:
             def cb(frac, stage, _j=job):
                 _j["progress"] = round(float(frac), 3)
                 _j["stage"] = stage
-            data = pipeline.process(job["path"], cb)
-            job["meta"] = {
-                "name": data["name"], "duration": data["duration"],
-                "w": data["meta"]["w"], "h": data["meta"]["h"],
-                "fps": data["meta"]["fps"], "fall_count": data["fall_count"],
-                "events": data["events"], "elapsed": data["meta"]["elapsed"],
-            }
+
+            if job["kind"] == "infer":
+                data = _infer_one(job["name"], job["path"], job["models"][0])
+                job["meta"] = {"name": data.get("name"), "dl": data.get("dl")}
+            else:
+                with OUTPUT_LOCK:
+                    data = pipeline.process(job["path"], cb, dl_models=tuple(job["models"]))
+                job["meta"] = {
+                    "name": data["name"], "duration": data["duration"],
+                    "w": data["meta"]["w"], "h": data["meta"]["h"],
+                    "fps": data["meta"]["fps"], "frames": data.get("frames"),
+                    "fall_count": data["fall_count"],
+                    "events": data["events"],
+                    "elapsed": data["meta"]["elapsed"],
+                    "dl": data.get("dl") or {},
+                }
             job["progress"], job["stage"], job["state"] = 1.0, "完成", "done"
+            _log_event({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "job": jid,
+                        "kind": job["kind"], "video": job["name"],
+                        "models": job["models"],
+                        "elapsed_s": round(time.time() - t0, 2),
+                        "ok": True})
         except Exception as e:
             job["state"] = "error"
             job["error"] = f"{type(e).__name__}: {e}"
             job["stage"] = "失败"
             job["trace"] = traceback.format_exc()[-1200:]
             print(f"[JOB ERROR] {jid}\n{job['trace']}")
+            _log_event({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "job": jid,
+                        "kind": job["kind"], "video": job["name"],
+                        "models": job["models"],
+                        "elapsed_s": round(time.time() - t0, 2), "ok": False,
+                        "error": job["error"]})
         finally:
             job["finished"] = time.time()
+
+
+def _infer_one(name, path, model):
+    """对已入库视频补跑单个深度模型，结果合并进该视频的 demo JSON。"""
+    import dl.infer as DI
+    r = DI.infer_video(path, model=model)
+    dj = os.path.join(DEMODIR, name + ".json")
+    data = {}
+    if os.path.isfile(dj):
+        with open(dj, encoding="utf-8") as f:
+            data = json.load(f)
+    data.setdefault("dl", {})[model] = r
+    with open(dj, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    return {"name": name, "dl": {model: r}}
 
 
 threading.Thread(target=job_worker, daemon=True).start()
 
 
 # ---------------------------------------------------------------- 业务接口
+
+
+def _pick_models(raw):
+    """把前端传来的模型选择规整成白名单内的元组。默认空 = 只跑规则系统。"""
+    if not raw:
+        return ()
+    if isinstance(raw, str):
+        raw = [x for x in re.split(r"[,\s]+", raw) if x]
+    out = []
+    for m in raw:
+        m = str(m).strip().lower()
+        if m in REG.PROD_MODELS and m not in out:
+            out.append(m)
+    return tuple(out)
+
+
+def safe_join(rel):
+    """把 URL 相对路径解析成 BASE 下的绝对路径；越界返回 None。
+
+    不用 `str.startswith` 判断：`/a/bc` 与 `/a/b` 会误判为同前缀，
+    这里用 commonpath 做真正的路径包含检查。
+    """
+    try:
+        full = os.path.abspath(os.path.join(BASE, rel))
+        if os.path.commonpath([full, BASE]) != BASE:
+            return None
+    except (ValueError, OSError):
+        return None
+    return full
+
+
 ACC_DIR = os.path.join(BASE, "acceptance")
 _ACC_CACHE = {}
 
@@ -269,6 +368,23 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(JOBS[jid])
         if path == "/api/acceptance":
             return self.send_json(acceptance_payload())
+        if path == "/api/models":
+            return self.send_json({"models": REG.REGISTRY.status(),
+                                   "modes": ["rule", "mlp", "tcn"],
+                                   "default": "rule"})
+        if path == "/api/schema":
+            p = os.path.join(BASE, "feature_schema.json")
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as f:
+                    return self.send_json(json.load(f))
+            return self.send_json({"error": "feature_schema.json 不存在，请运行 python -m dl.build_feature_schema"}, 404)
+        if path == "/api/experiments":
+            p = os.path.join(ACC_DIR, "experiments_archive.json")
+            if not os.path.isfile(p):
+                return self.send_json({"error": "experiments_archive.json 不存在，"
+                                                "请运行 python -m dl.build_experiments_archive"}, 404)
+            with open(p, encoding="utf-8") as f:
+                return self.send_json(json.load(f))
         if path.startswith("/api/"):
             return self.send_json({"error": "not found"}, 404)
         return self.serve_file(path)
@@ -284,8 +400,27 @@ class Handler(SimpleHTTPRequestHandler):
             src = os.path.join(VIDEOS, name + ".mp4")
             if not os.path.isfile(src):
                 return self.send_json({"error": "文件不存在: " + name}, 404)
-            jid = new_job(name, src)
-            return self.send_json({"ok": True, "job": jid, "name": name})
+            models = _pick_models(body.get("models"))
+            bad = [m for m in models if not REG.REGISTRY.check(m)["available"]]
+            if bad:
+                return self.send_json({"error": "模型不可用: %s" % ", ".join(bad),
+                                       "detail": {m: REG.REGISTRY.check(m)["reason"]
+                                                  for m in bad}}, 409)
+            jid = new_job(name, src, models=models)
+            return self.send_json({"ok": True, "job": jid, "name": name, "models": models})
+        if path == "/api/infer":
+            body = self.read_json()
+            name = pipeline.safe_name(body.get("name") or "")
+            model = (body.get("model") or "").lower()
+            src = os.path.join(VIDEOS, name + ".mp4")
+            if not os.path.isfile(src):
+                return self.send_json({"error": "文件不存在: " + name}, 404)
+            st = REG.REGISTRY.check(model)
+            if not st["available"]:
+                return self.send_json({"error": "模型 %s 不可用" % model,
+                                       "state": st["state"], "reason": st["reason"]}, 409)
+            jid = new_job(name, src, kind="infer", models=(model,))
+            return self.send_json({"ok": True, "job": jid, "name": name, "model": model})
         if path == "/api/scan":
             pending = []
             for fn in sorted(os.listdir(VIDEOS)):
@@ -294,7 +429,9 @@ class Handler(SimpleHTTPRequestHandler):
                 nm = fn[:-4]
                 if not os.path.exists(os.path.join(DEMODIR, nm + ".json")):
                     pending.append(nm)
-            jids = [new_job(n, os.path.join(VIDEOS, n + ".mp4")) for n in pending]
+            jids = [new_job(n, os.path.join(VIDEOS, n + ".mp4"),
+                            models=_pick_models(self.read_json().get("models")))
+                    for n in pending]
             return self.send_json({"ok": True, "queued": len(jids),
                                    "names": pending, "job": jids[0] if jids else None})
         if path == "/api/delete":
@@ -310,39 +447,66 @@ class Handler(SimpleHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0:
             return self.send_json({"error": "空文件"}, 400)
+        if n > MAX_UPLOAD:
+            return self.send_json({"error": "文件过大（%.1f MB），上限 %d MB"
+                                            % (n / 1048576, MAX_UPLOAD // 1048576)}, 413)
         raw = self.headers.get("X-Filename") or "video.mp4"
         fn = urllib.parse.unquote(raw)
+        ext = os.path.splitext(fn)[1].lower()
+        if ext not in ALLOWED_EXT:
+            return self.send_json({"error": "不支持的格式 %s（允许 %s）"
+                                            % (ext or "无扩展名",
+                                               ", ".join(sorted(ALLOWED_EXT)))}, 415)
         name = pipeline.unique_name(pipeline.safe_name(fn))
         dest = os.path.join(VIDEOS, name + ".mp4")
         tmp = dest + ".part"
         got = 0
         t0 = time.time()
-        with open(tmp, "wb") as f:
-            while got < n:
-                chunk = self.rfile.read(min(1 << 20, n - got))
-                if not chunk:
-                    break
-                f.write(chunk)
-                got += len(chunk)
-        if got != n:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            return self.send_json({"error": f"上传不完整 {got}/{n}"}, 400)
-        os.replace(tmp, dest)
+        try:
+            with open(tmp, "wb") as f:
+                while got < n:
+                    chunk = self.rfile.read(min(1 << 20, n - got))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    got += len(chunk)
+            if got != n:
+                raise IOError("上传不完整 %d/%d" % (got, n))
+
+            # 解码校验：不是能打开的视频就当失败，避免坏文件卡住后续处理
+            try:
+                info = pipeline.probe(tmp)
+                if not info["w"] or not info["h"]:
+                    raise ValueError("无有效视频流")
+            except Exception as e:
+                raise IOError("视频无法解码: %s" % e)
+
+            os.replace(tmp, dest)
+        except Exception as e:
+            for p in (tmp, dest):
+                if os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+            return self.send_json({"error": str(e)}, 400)
+
         size_mb = got / 1048576
         rate = size_mb / max(time.time() - t0, 1e-3)
         print(f"[UPLOAD] {name}.mp4  {size_mb:.1f}MB  {rate:.1f}MB/s")
-        jid = new_job(name, dest)
+        models = _pick_models(self.headers.get("X-Models"))
+        jid = new_job(name, dest, models=models)
         return self.send_json({"ok": True, "job": jid, "name": name,
-                               "size": got, "seconds": round(time.time() - t0, 1)})
+                               "size": got, "seconds": round(time.time() - t0, 1),
+                               "models": models})
 
     # --- 静态文件（支持 Range，视频可任意拖动） ---
     def serve_file(self, path):
         rel = urllib.parse.unquote(path.lstrip("/")) or "demo.html"
         if rel == "":
             rel = "demo.html"
-        full = os.path.abspath(os.path.join(BASE, rel))
-        if not full.startswith(BASE):
+        full = safe_join(rel)
+        if full is None:
             return self.send_json({"error": "forbidden"}, 403)
         if os.path.isdir(full):
             full = os.path.join(full, "index.html")
