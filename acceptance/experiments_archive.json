@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11 13:30:22",
+  "generated_at": "2026-12-11 13:58:08",
   "note": "全部字段取自真实 metrics.json；nested 为可信口径，outer 含早停偏差",
   "protocols": {
     "nested": "外层按视频分组留出测试折；内层从训练折再切验证折选轮次；用该轮数在完整训练折重训后，只在测试折评估一次",
@@ -248,6 +248,65 @@
     },
     {
       "model": "mlp",
+      "cv": "nested",
+      "win": 1.0,
+      "stride": 0.25,
+      "mode": "rich",
+      "windows": 988,
+      "macro_f1": 0.8888,
+      "ci95": [
+        0.8432,
+        0.924
+      ],
+      "accuracy": 0.914,
+      "fall": {
+        "precision": 0.8431,
+        "recall": 0.8557,
+        "f1": 0.8494
+      },
+      "lying": {
+        "precision": 0.8476,
+        "recall": 0.8968,
+        "f1": 0.8715
+      },
+      "normal": {
+        "precision": 0.9548,
+        "recall": 0.9367,
+        "f1": 0.9457
+      },
+      "confusion": [
+        [
+          592,
+          23,
+          17
+        ],
+        [
+          21,
+          172,
+          8
+        ],
+        [
+          7,
+          9,
+          139
+        ]
+      ],
+      "lying_false_fall": 0.0581,
+      "params": 60675,
+      "ms_per_window": 0.52,
+      "train_seconds": 34.5,
+      "events": {
+        "detected": 29,
+        "fall_sequences": 30,
+        "false_events": 10,
+        "adl_sequences": 40,
+        "median_latency_s": 0.433
+      },
+      "subset": "URFD 全量 70 段",
+      "source": "20261211_135426_mlp_win1.0_s0.25_rich_nested_fullnested/metrics.json"
+    },
+    {
+      "model": "mlp",
       "cv": "outer",
       "win": 1.0,
       "stride": 0.25,
@@ -481,6 +540,65 @@
       },
       "subset": "URFD 全量 70 段",
       "source": "20261211_085158_stgcn_win2.0_s0.25_rich_full2s/metrics.json"
+    },
+    {
+      "model": "tcn",
+      "cv": "nested",
+      "win": 1.0,
+      "stride": 0.25,
+      "mode": "rich",
+      "windows": 988,
+      "macro_f1": 0.8732,
+      "ci95": [
+        0.819,
+        0.9168
+      ],
+      "accuracy": 0.9028,
+      "fall": {
+        "precision": 0.7828,
+        "recall": 0.8607,
+        "f1": 0.8199
+      },
+      "lying": {
+        "precision": 0.8438,
+        "recall": 0.871,
+        "f1": 0.8571
+      },
+      "normal": {
+        "precision": 0.9621,
+        "recall": 0.9241,
+        "f1": 0.9427
+      },
+      "confusion": [
+        [
+          584,
+          31,
+          17
+        ],
+        [
+          20,
+          173,
+          8
+        ],
+        [
+          3,
+          17,
+          135
+        ]
+      ],
+      "lying_false_fall": 0.1097,
+      "params": 115267,
+      "ms_per_window": 1.64,
+      "train_seconds": 135.6,
+      "events": {
+        "detected": 29,
+        "fall_sequences": 30,
+        "false_events": 11,
+        "adl_sequences": 40,
+        "median_latency_s": 0.433
+      },
+      "subset": "URFD 全量 70 段",
+      "source": "20261211_135512_tcn_win1.0_s0.25_rich_nested_fullnested/metrics.json"
     },
     {
       "model": "tcn",

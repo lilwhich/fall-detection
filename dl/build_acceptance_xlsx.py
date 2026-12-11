@@ -124,8 +124,9 @@ def sheet_intro(wb):
         ("划分方式", "按原始视频分组 5 折（每折 2 段：1 跌倒 + 1 ADL），"
                  "同一视频的帧绝不跨训练/验证集"),
         ("规则系统", "保留原 A/B/B2 三路 + 帧差能量门控，17 项回归测试全通过，未作改动"),
-        ("重要提醒", "本表 10 段是「姿态覆盖率≥97%」的可用性筛选子集，指标（nested 口径："
-                 "MLP macro-F1 0.881 / TCN 0.914）不可与全量 70 段的 0.881 直接比较；"
+        ("重要提醒", "本表 10 段是「姿态覆盖率≥97%」的可用性筛选子集，nested 口径 "
+                 "MLP macro-F1 0.881 / TCN 0.914；全量 70 段同口径为 MLP 0.889 / TCN 0.873，"
+                 "两者 95% CI 重叠、无显著差异，但本表 CI 宽达 ±0.12，不能单独作为难度结论；"
                  "旧版 outer 口径曾给出 MLP 0.967 / TCN 0.974，含早停偏差，已弃用"),
         ("复现命令", "python -m dl.acceptance → python -m dl.train --cv nested "
                  "--seqs acceptance/seqs_accept10.txt → python -m dl.build_acceptance_xlsx"),
@@ -180,7 +181,8 @@ def sheet_videos(wb, summary):
                 cell.number_format = "0.000"
     ws.cell(row=len(summary) + 3, column=1,
             value="选择标准：5 折 ×（1 跌倒 + 1 ADL），姿态检出率≥97%，ADL 段均含主动躺下帧；"
-                  "该子集偏容易，不代表 URFD 全量难度。").font = NOTE_FONT
+                  "每折仅 2 段视频，指标方差大（95% CI 约 ±0.12），不能单独代表 URFD 全量难度；"
+                  "全量结论见 docs/dl_results.md。").font = NOTE_FONT
     ws.merge_cells(start_row=len(summary) + 3, start_column=1,
                    end_row=len(summary) + 3, end_column=12)
     return ws
@@ -331,11 +333,13 @@ def sheet_models(wb, runs, rule10):
     r += 2
 
     notes = [
-        "口径说明：本表为 nested 口径。旧版 outer 口径（外层测试折参与早停选轮）的 Macro-F1 为 "
-        "MLP 0.9672 / TCN 0.9737，比本表高约 0.06~0.09，属乐观偏差，仅作追溯，"
+        "口径说明：本表为 nested 口径。旧版 outer 口径（外层测试折参与早停选轮）同一 10 段为 "
+        "MLP 0.9672 / TCN 0.9737，比本表高 0.059~0.087；但全量 70 段上 outer→nested 仅降 0.022"
+        "（MLP 0.9109→0.8888、TCN 0.8955[2.0s]→0.8732），说明**小样本子集把早停偏差放大了**，"
+        "不可把本表的 0.06~0.09 差值当作全量模型的乐观偏差量级。"
         "两套数字均在 acceptance/experiments_archive.json 中带 cv 字段标注。",
         "口径提醒 1：本表窗口数仅 %d 个（10 段视频上限），F1 的 95%% CI 很宽，"
-        "不宜与全量 70 段（786 窗口）直接比较。" % runs[0][1]["windows"],
+        "不宜与全量 70 段（988 窗口，1.0 s 窗）直接比较。" % runs[0][1]["windows"],
         "口径提醒 2：窗口标签取窗末帧的三分类标签；ADL 的「倒地过程(0)」段与无标注帧不入模。",
         "口径提醒 3：规则系统是状态机，事件数与模型窗口预测的语义不同，只作同一数据集上的对照。",
         "来源：每个模型的数字读自其 run 目录 metrics.json，未作任何手工修改。",

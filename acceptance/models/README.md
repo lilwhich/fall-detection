@@ -66,5 +66,7 @@ python -m dl.predict --run acceptance/models_nested/tcn --video <你的视频.mp
 
 ## 口径警告
 
-这 10 段是「姿态检出率≥97%」的可用性筛选子集，**不可与全量 70 段的
-MLP F1 0.881 / TCN 0.825 直接比较**。全量结果见 `../../docs/dl_results.md`。
+这 10 段是「姿态检出率≥97%」的可用性筛选子集，每折仅 2 段视频，指标方差大于全量，
+**不可与全量 70 段（nested 口径 MLP 0.8888 / TCN 0.8732，988 窗口）直接比较**。
+本目录是 **outer** 口径的历史权重（指标偏乐观），可信权重在 `../models_nested/`。
+全量结果与两种口径的差值分析见 `../../docs/dl_results.md` 第八节。
