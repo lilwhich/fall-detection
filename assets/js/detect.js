@@ -293,6 +293,7 @@
       for (var k = ts.length - 1; k >= 0; k--) if (ts[k] < now - 0.05) { target = ts[k]; break; }
       if (target === null) target = ts[ts.length - 1];
     }
+    // +0.1s：直接停在报警起点会看到"还没倒下"的那一帧，偏移后画面落在跌倒过程内
     seek(target + 0.1);
   }
 
