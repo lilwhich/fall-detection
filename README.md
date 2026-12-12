@@ -1,12 +1,70 @@
-# 跌倒检测 · 双路特征融合 + 帧差能量门控 + 深度模型
+# 基于人体姿态估计与时序特征融合的跌倒检测系统
 
-把一段监控视频丢进去，出来一串「什么时候 + 什么动作 + 凭什么判的」。
-规则路径**免训练、无需 GPU、纯 CPU 近实时**；深度路径可选 MLP / TCN，同样纯 CPU，
-在网页里调用真实权重输出三分类概率（正常 / 跌倒 / 主动躺下）。
+**Human Pose Estimation and Temporal Feature Fusion for Fall Detection**
+
+输入一段监控视频，输出「何时发生了跌倒 + 凭什么这么判」。判据由三部分组成：
+MediaPipe 骨架形态（A 路）、MOG2 前景几何（B 路）、帧差运动能量门控（C 路），
+可选叠加 MLP / 因果 TCN 做三分类（正常 / 跌倒 / 主动躺下）。全部在 CPU 上运行。
+
+项目想解决的核心问题不是「检测到有人躺下」，而是 **「跌倒」与「自己躺下」在几何形态上完全一样，
+怎么把它们分开**。
 
 ![分屏对照](assets/preview_1.jpg)
 
 > 左：原始监控画面 · 右：MediaPipe 33 关键点骨架 + 前景框 + 运动热力图 + 宽高比标尺
+
+---
+
+## 核心结果（每条都带数据范围与口径）
+
+| 任务 | 数据 / 口径 | 结果 | 出处 |
+|---|---|---|---|
+| 规则系统 · 检出 | URFD 70 段（30 跌倒 + 40 ADL），事件级 | **29/30 = 96.7%** | `docs/rule_ablation.md` ⑥ |
+| 规则系统 · 误报 | 同上 | ADL 误报序列 **16/40（40%）**，误报事件 24 次 | 同上 |
+| 加入能量门控的收益 | 同口径消融 | 误报序列 30/40 → 16/40（**−46.7%**），误报事件 53 → 24（**−54.7%**），召回不变 | 同上 |
+| MLP · 窗口级 | URFD 全量，1.0s 窗，nested | Macro-F1 **0.8888**（95% CI 0.843~0.924） | `docs/dl_results.md` §8 |
+| TCN · 窗口级 | 同上 | Macro-F1 **0.8732**（0.819~0.917） | 同上 |
+| 深度模型 · 事件级 | URFD 全量，nested | 召回 29/30，误报 10（MLP）/ 11（TCN）次 | 同上 |
+| 验收子集（10 段） | nested | MLP **0.8806** / TCN **0.9144**（152 窗口，CI ±0.1） | `acceptance/` |
+| 现场演示（2.mp4） | 真实权重推理 | 规则 1.08s 报警；MLP/TCN 1.20s 报警 | `docs/screenshots/07` |
+
+**三条不可省略的口径说明**：① `nested` 是可信口径，`outer` 的测试折参与早停选轮、指标偏乐观；
+② 10 段验收子集是「姿态率 ≥97%」的筛选子集，**不能与全量互推**；③ 窗口级与事件级是两套指标，
+不能混着写。TCN 在 CI 上与 MLP 重叠，**没有证据表明时序结构带来增益**。
+
+## 能力边界（哪些是库、哪些是自己写的）
+
+| 能力 | 来源 |
+|---|---|
+| 人体关键点检测 | MediaPipe Pose（库，未训练） |
+| 前景分割 | OpenCV MOG2（库，参数调过） |
+| 形态翻转 + 持续 + 前置证据判定、能量门控的特征定义与阈值、235 维特征表示 | **自研** |
+| MLP / 因果 TCN 结构（常规结构，工程细节为主） | **自研** |
+| ST-GCN | 参考开源实现的图卷积思路，**实验性、未部署**（F1 明显更差） |
+| Web 服务 / 六页仪表盘 / SVG 图表 | **自研**（Tabler 提供 CSS 基座） |
+
+> 阈值（1.25 / 2.48 / 0.235）来自 URFD 网格搜索 + 两段课内视频不退化这两道约束，
+> **属于对自有数据的拟合，不是理论推导**——这一点在 `docs/energy_gate.md` 与审计报告里都写明了。
+
+## 30 秒跑起来
+
+```bash
+pip install -r requirements.txt          # 规则系统：只依赖 opencv / mediapipe / numpy
+python app.py 8765                       # 浏览器打开 http://127.0.0.1:8765/demo.html
+```
+
+深度模式需要另外两步（权重不入库）：
+
+```bash
+pip install -r requirements-dl.txt       # 追加 torch
+# 从 Release 下载 fall-detection-models-nested-v1.zip → 解压到 acceptance/models_nested/
+python -m dl.registry                    # 自检：五折权重是否齐全、维度是否匹配
+```
+
+只需命令行复现规则系统结论：`python -m fall_detect videos/2.mp4`。
+完整验收：`python tests/run_all.py --strict`（266 项，自动起临时服务与无头浏览器）。
+
+系统架构与数据流：`docs/architecture.svg`。面试向的审计与问答：`docs/interview_audit.md`、`docs/interview_prep.md`。
 
 ---
 
@@ -37,7 +95,7 @@
 
 ---
 
-## 快速开始
+## 详细安装（环境 / 权重 / 启动 / 界面）
 
 ### 1. 环境
 
@@ -229,10 +287,12 @@ node tests/cdp_interactions.js     # 浏览器真实点击 + 推理闭环（需 
 │   ├── test_inference.py #   深度推理 58 项（登记表、建窗、因果、缺失点、HTTP 端到端）
 │   ├── test_frontend.py  #   前端契约 66 项（DOM id、接口、类名前缀、无外链）
 │   └── cdp_interactions.js#  浏览器交互 49 项（真实点击 + 推理闭环 + 异常降级）
+├── tools/
+│   └── rule_ablation.py  # 规则系统 13 组模块消融（复用缓存特征 + 生产判定函数，秒级）
 ├── start_demo.bat/.sh    # 一键启动脚本
 ├── videos/               # 输入视频
 ├── output/               # 标注视频、分屏视频、特征特写、曲线图、海报、结果 JSON、推理日志
-└── docs/                 # 实验报告、审计报告、能量门控设计、深度学习结果与使用说明、界面截图
+└── docs/                 # 架构图、实验报告、审计与面试材料、能量门控设计、深度学习结果、界面截图
 ```
 
 > **判定入口唯一**：规则路径下，命令行、演示台、上传处理三条路径都调用 `fall_detect.detect()`，
@@ -242,6 +302,8 @@ node tests/cdp_interactions.js     # 浏览器真实点击 + 推理闭环（需 
 ---
 
 ## 判定原理
+
+![系统架构与数据流](docs/architecture.svg)
 
 跌倒的本质是**形态从「高瘦」翻转为「矮胖」并且停住**。整条判定链被拆成五道关卡，逐帧串联，任何一环不过就丢弃本帧：
 
@@ -361,6 +423,34 @@ E = mean(|g[i] - g[i-1]|)          # 逐像素差取绝对值后求平均
 - [x] 回归测试锁定（16 项）+ 门控设计文档 + 跨机位标定流程
 - [ ] **预警通道**——能量 3 帧内突增 50% 且 >1.0 时先亮黄灯「疑似下坠」，形态确认后转红，呈现「先怀疑、后确认」的两段式反应
 - [ ] 阈值自动标定——用视频前 1s 的直立形态反推场景基准，代替写死的 1.10/1.25
+
+---
+
+## 规则系统模块消融（URFD 70 段）
+
+> 复现：`python tools/rule_ablation.py`（复用缓存的逐帧几何量 + 生产代码的判定函数，秒级出表）
+> 完整 13 组配置与解读见 [`docs/rule_ablation.md`](docs/rule_ablation.md)。
+
+| # | 配置 | 跌倒检出 | ADL 误报序列 | 误报事件 |
+|---|---|---|---|---|
+| ① | A 路单跑（仅姿态几何） | 17/30 (56.7%) | 10/40 | 11 |
+| ② | B 路单跑（仅前景框） | 29/30 (96.7%) | 28/40 | 48 |
+| ④ | A+B 双路融合 | 29/30 (96.7%) | 30/40 | 53 |
+| ⑥ | 全链 · 门控 ratio OR drop（现行） | **29/30** | **16/40** | **24** |
+| ⑦ | 门控仅 ratio ≥ 2.48 | 26/30 | 14/40 | 19 |
+| ⑨ | 门控 ratio AND drop | 25/30 | 8/40 | 11 |
+| ⑬ | 去掉两类前置证据 | 11/30 | 8/40 | 8 |
+
+**三个反直觉结论**（都在上表里，不是推测）：
+
+1. **门控是唯一真正压住误报的模块**：−46.7% 的误报序列、−54.7% 的误报事件，召回一个没丢；
+2. **双路融合本身不降误报**（④ 的 30/40 比 ② 的 28/40 还高）——它买的是召回稳定性与
+   「两段课内视频各由不同路线命中」的兜底，不是精度；
+3. **A 路单跑召回只有 56.7%**：320×240 远景下姿态不可靠，「姿态路线更强」是错觉；
+   A 路的价值在近景（`2.mp4` 由它命中）。
+
+`OR` 而不是 `AND` 也是取舍：AND 能把误报压到 11 次，但召回掉到 25/30。取 OR 意味着
+**宁可误报、不可漏报**，与阈值 2.48 的决策逻辑一致（详见 `docs/energy_gate.md`）。
 
 ---
 
@@ -677,6 +767,7 @@ $P -m dl.train --cv nested --model tcn --win 1.0 --stride 0.25 --epochs 80 --pat
 $P -m dl.build_acceptance_xlsx                               # 生成 Excel
 $P -m dl.build_feature_schema                                # 生成 feature_schema.json
 $P -m dl.build_experiments_archive                           # 汇总实验指标
+$P tools/rule_ablation.py                                     # 规则系统 13 组消融（需 FALL_URFD）
 $P tests/run_all.py --strict                                  # 全量 266 项，一条命令
 ```
 
@@ -751,6 +842,10 @@ node tests/cdp_interactions.js        # 49 项：交互 + 推理闭环 + 异常�
 - [`docs/cross_camera.md`](docs/cross_camera.md) —— 跨机位零样本验证与域偏移分析
 - [`docs/energy_gate.md`](docs/energy_gate.md) —— 能量门控设计说明、阈值由来、跨机位局限、换机位标定流程
 - [`docs/report_material.md`](docs/report_material.md) —— 报告写作素材与数据底稿
+- [`docs/architecture.svg`](docs/architecture.svg) —— 系统架构与数据流图（三路特征 → 判定链 → 门控 → 双路径）
+- [`docs/rule_ablation.md`](docs/rule_ablation.md) —— **规则系统 13 组模块消融**（`python tools/rule_ablation.py` 秒级复现）
+- [`docs/interview_audit.md`](docs/interview_audit.md) —— **面试官视角审计报告**：P0~P3 问题清单、追问链、能力归属
+- [`docs/interview_prep.md`](docs/interview_prep.md) —— 简历项目经历（标准 / 精简）与 36 道技术追问
 - [`feature_schema.json`](feature_schema.json) —— 三层特征映射（机器可读，评审可直接核对）
 
 ## 参考

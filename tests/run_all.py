@@ -152,7 +152,13 @@ def run_cdp():
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
+    # line_buffering：重定向到文件/管道时也要逐行落盘。否则进程若被外部清理动作打断，
+    # 汇总表会跟着缓冲区一起消失，看起来像「测试没跑完」——本轮真踩到过。
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+        sys.stderr.reconfigure(encoding="utf-8", line_buffering=True)
+    except Exception:
+        pass
     os.makedirs(REPORT_DIR, exist_ok=True)
     stale = os.path.join(REPORT_DIR, "cdp.json")
     if os.path.isfile(stale):

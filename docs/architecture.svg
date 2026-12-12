@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="770" viewBox="0 0 1480 770" font-family="'Segoe UI','Microsoft YaHei',Helvetica,Arial,sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#2563eb"/>
+    </marker>
+    <style>
+      .box   { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.4; }
+      .lane  { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.2; }
+      .t     { fill: #0f172a; font-size: 13.5px; font-weight: 600; }
+      .s     { fill: #475569; font-size: 11.5px; }
+      .xs    { fill: #64748b; font-size: 10.5px; }
+      .laneT { fill: #334155; font-size: 12px; font-weight: 700; letter-spacing: .4px; }
+      .mono  { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; fill: #475569; }
+      .edge  { stroke: #64748b; stroke-width: 1.4; fill: none; marker-end: url(#ar); }
+      .edgeB { stroke: #2563eb; stroke-width: 1.5; fill: none; marker-end: url(#arB); }
+    </style>
+  </defs>
+
+  <rect width="1480" height="770" fill="#ffffff"/>
+  <text x="40" y="44" style="font-size:21px;font-weight:700;fill:#0f172a">跌倒检测系统 · 数据流与判定链</text>
+  <text x="40" y="68" class="s">灰色实线 = 规则路径（免训练，CPU）　蓝色虚线 = 深度路径（可选，五折集成，视频级离线分析）</text>
+
+  <!-- 输入 / 预处理 -->
+  <rect x="40" y="100" width="150" height="84" rx="10" class="box"/>
+  <text x="58" y="128" class="t">视频输入</text>
+  <text x="58" y="148" class="s">任意分辨率 / 帧率</text>
+  <text x="58" y="168" class="xs">mp4 · 上传或目录</text>
+
+  <rect x="226" y="100" width="190" height="84" rx="10" class="box"/>
+  <text x="244" y="128" class="t">预处理归一化</text>
+  <text x="244" y="148" class="s">H.264 · 长边 ≤ 1280</text>
+  <text x="244" y="168" class="xs">ffprobe 校验 + 转码</text>
+
+  <line x1="190" y1="142" x2="222" y2="142" class="edge"/>
+  <line x1="416" y1="142" x2="448" y2="142" class="edge"/>
+
+  <!-- 三路特征 -->
+  <rect x="450" y="100" width="450" height="300" rx="12" class="lane"/>
+  <text x="468" y="126" class="laneT">特征提取（三路并行）</text>
+
+  <rect x="468" y="140" width="180" height="104" rx="10" class="box"/>
+  <text x="482" y="164" class="t">A 路 · 姿态几何</text>
+  <text x="482" y="184" class="s">MediaPipe Pose 33 点</text>
+  <text x="482" y="202" class="xs">包围盒宽高比 aspect</text>
+  <text x="482" y="219" class="xs">髋部高度 hip_y</text>
+  <text x="482" y="236" class="xs">躯干-竖直夹角 angle</text>
+
+  <rect x="664" y="140" width="218" height="104" rx="10" class="box"/>
+  <text x="678" y="164" class="t">B 路 · 前景几何</text>
+  <text x="678" y="184" class="s">MOG2 背景差分</text>
+  <text x="678" y="202" class="xs">最大前景轮廓 bbox → aspect</text>
+  <text x="678" y="219" class="xs">质心高度 cy</text>
+  <text x="678" y="236" class="xs">面积占比（B2 兜底用）</text>
+
+  <rect x="468" y="256" width="414" height="124" rx="10" class="box" style="stroke:#f59e0b;stroke-width:1.6"/>
+  <text x="482" y="280" class="t">C 路 · 帧差运动能量（门控用）</text>
+  <text x="482" y="300" class="s">320×240 灰度 → 5×5 高斯 → 逐像素差均值</text>
+  <text x="482" y="320" class="mono">base · peak · ratio · width · settle · drop</text>
+  <text x="482" y="342" class="xs">只做「确认」不做「定罪」：不区分人 / 影子 / 光照</text>
+  <text x="482" y="362" class="xs">跨场景最稳的量是比值 ratio = peak / base</text>
+
+  <!-- 规则判定 -->
+  <rect x="930" y="100" width="290" height="300" rx="12" class="lane"/>
+  <text x="948" y="126" class="laneT">规则判定 · fall_detect.py</text>
+
+  <rect x="948" y="140" width="254" height="72" rx="10" class="box"/>
+  <text x="962" y="162" class="t">① 形态翻转</text>
+  <text x="962" y="181" class="xs">aspect &gt; 1.25（A/B 各自阈值）</text>
+  <text x="962" y="199" class="xs">高瘦 → 矮胖</text>
+
+  <rect x="948" y="220" width="254" height="86" rx="10" class="box"/>
+  <text x="962" y="242" class="t">② 持续 ≥ 5 帧 + 前置证据</text>
+  <text x="962" y="261" class="xs">前 1.5s 曾直立，或髋/质心下沉</text>
+  <text x="962" y="278" class="xs">挡掉「一直躺着」的人</text>
+  <text x="962" y="295" class="xs">持续帧滤单帧抖动</text>
+
+  <rect x="948" y="314" width="254" height="72" rx="10" class="box"/>
+  <text x="962" y="336" class="t">③ 双路融合去重</text>
+  <text x="962" y="355" class="xs">相距 &lt; 1.0s 视为同一事件</text>
+  <text x="962" y="373" class="xs">B2 兜底：A/B 皆沉默时启用</text>
+
+  <line x1="900" y1="160" x2="928" y2="160" class="edge"/>
+
+  <!-- 门控 -->
+  <rect x="1240" y="136" width="206" height="150" rx="10" class="box" style="stroke:#f59e0b;stroke-width:2.2;fill:#fffbeb"/>
+  <text x="1264" y="164" class="t">④ 能量门控</text>
+  <text x="1264" y="184" class="s">ratio ≥ 2.48</text>
+  <text x="1264" y="201" class="s">OR drop ≥ 0.235</text>
+  <text x="1264" y="221" class="xs">误报序列 30/40 → 16/40</text>
+  <text x="1264" y="238" class="xs">召回 29/30 不变</text>
+  <text x="1264" y="255" class="xs">否决事件保留可查</text>
+  <text x="1264" y="272" class="xs">（消融见 rule_ablation.md）</text>
+
+  <line x1="1220" y1="210" x2="1248" y2="210" class="edge"/>
+
+  <!-- 输出 -->
+  <rect x="1240" y="312" width="206" height="92" rx="10" class="box"/>
+  <text x="1264" y="336" class="t">事件 + 证据</text>
+  <text x="1264" y="356" class="xs">时刻 · 路线 · 宽高比</text>
+  <text x="1264" y="373" class="xs">髋高 · 能量证据</text>
+  <text x="1264" y="390" class="xs">视频 / 曲线 / JSON / Excel</text>
+  <line x1="1346" y1="280" x2="1346" y2="310" class="edge"/>
+
+  <!-- 深度路径 -->
+  <rect x="450" y="440" width="992" height="290" rx="12" class="lane" style="fill:#eff6ff;stroke:#bfdbfe"/>
+  <text x="468" y="466" class="laneT" style="fill:#1e40af">深度路径（可选）· 关键点缓存在 output/_kpcache，同一段视频只抽一次</text>
+
+  <rect x="468" y="484" width="240" height="104" rx="10" class="box"/>
+  <text x="482" y="507" class="t">235 维特征</text>
+  <text x="482" y="526" class="xs">7 通道 × 33 点 = 231</text>
+  <text x="482" y="543" class="mono">x,y,vis,vx,vy,nx,ny</text>
+  <text x="482" y="560" class="xs">+ 4 全局量：髋高 / 躯干长 /</text>
+  <text x="482" y="575" class="xs">有效点数 / 平均可见度</text>
+
+  <rect x="724" y="484" width="220" height="104" rx="10" class="box"/>
+  <text x="738" y="507" class="t">滑窗 1.0s / 步长 0.25s</text>
+  <text x="738" y="526" class="xs">按秒换算帧，30fps ≡ 25fps</text>
+  <text x="738" y="543" class="xs">逐时刻 LayerNorm</text>
+  <text x="738" y="560" class="xs">（GroupNorm 会跨时间统计）</text>
+
+  <rect x="960" y="484" width="240" height="104" rx="10" class="box"/>
+  <text x="974" y="507" class="t">MLP / TCN</text>
+  <text x="974" y="526" class="xs">MLP 6.1 万 · TCN 11.5 万参数</text>
+  <text x="974" y="543" class="xs">TCN 因果卷积 d = 1/2/4/8</text>
+  <text x="974" y="560" class="xs">ST-GCN 实验性，未部署</text>
+
+  <rect x="1216" y="484" width="208" height="104" rx="10" class="box"/>
+  <text x="1230" y="507" class="t">五折集成推理</text>
+  <text x="1230" y="526" class="xs">5 折前向 → 折间平均</text>
+  <text x="1230" y="543" class="xs">窗口概率 → 按秒合并事件</text>
+  <text x="1230" y="560" class="xs">缺权重即报错，不降级</text>
+
+  <rect x="468" y="608" width="956" height="104" rx="10" class="box"/>
+  <text x="484" y="632" class="t">三分类输出：normal / fall / intentional_lying</text>
+  <text x="484" y="653" class="xs">验收子集 10 段（nested）：MLP Macro-F1 0.8806 · TCN 0.9144 · 事件级召回 5/5 · 误报 0</text>
+  <text x="484" y="672" class="xs">URFD 全量 70 段（nested）：MLP 0.8888 · TCN 0.8732 · 事件级 29/30 · 误报 10 / 11 次</text>
+  <text x="484" y="691" class="xs">nested = 外层测试折不参与早停（可信）；outer = 测试折参与选轮（偏乐观，仅作追溯）</text>
+  <text x="484" y="710" class="xs">TCN 与 MLP 的 95% CI 大幅重叠，没有证据表明时序结构带来增益</text>
+
+  <line x1="676" y1="400" x2="676" y2="438" class="edgeB" stroke-dasharray="5 4"/>
+  <text x="690" y="424" class="xs" style="fill:#2563eb">复用同一批关键点</text>
+
+  <!-- 耗时 -->
+  <rect x="40" y="440" width="380" height="290" rx="12" class="lane"/>
+  <text x="58" y="466" class="laneT">三个耗时不是一回事（CPU 实测）</text>
+  <text x="58" y="492" class="s">① 单窗口网络前向</text>
+  <text x="58" y="511" class="mono">MLP 0.37 ms · TCN 1.78 ms</text>
+  <text x="58" y="536" class="s">② 单窗口端到端（含特征拼装）</text>
+  <text x="58" y="555" class="mono">MLP ≈ 32 ms / 窗</text>
+  <text x="58" y="580" class="s">③ 整段视频（2.0s · 5 窗，含抽帧）</text>
+  <text x="58" y="599" class="mono">≈ 2.0 s</text>
+  <text x="58" y="626" class="s">瓶颈在 MediaPipe 抽帧（占 95%+），</text>
+  <text x="58" y="643" class="s">不在网络。所以 0.37ms ≠ 实时。</text>
+  <text x="58" y="672" class="xs">本项目是「整段视频离线分析」，</text>
+  <text x="58" y="689" class="xs">不是摄像头实时流式检测。</text>
+  <text x="58" y="712" class="xs">单机串行处理，队列一次一个任务。</text>
+</svg>
