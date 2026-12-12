@@ -22,6 +22,7 @@
 import io
 import json
 import os
+import sys
 import threading
 
 import numpy as np
@@ -246,3 +247,35 @@ class Registry:
 
 # 进程内单例，供 app.py 使用
 REGISTRY = Registry()
+
+
+def _main():
+    """命令行权重自检：与 /api/models 同源，缺权重时非 0 退出。
+
+    用法: python -m dl.registry
+    """
+    st = REGISTRY.status()
+    print("权重自检（与 GET /api/models 同源）")
+    ok = 0
+    for name in ("mlp", "tcn", "stgcn"):
+        i = st.get(name)
+        if not i:
+            continue
+        mark = {"ok": "OK  ", "missing": "缺  ", "incompatible": "不符", "error": "错误"}.get(i["state"], "?   ")
+        folds = len(i.get("folds") or [])
+        print("  %s %-6s state=%-12s 折=%d  权重集=%s"
+              % (mark, name.upper(), i["state"], folds, i.get("weights_set_label") or "-"))
+        if i["state"] != "ok" and i.get("reason"):
+            print("       原因：%s" % i["reason"])
+        if i["state"] == "ok" and name in ("mlp", "tcn"):
+            ok += 1
+    if ok:
+        print("\n可用于推理的模型：%d 个（mlp / tcn）" % ok)
+        return 0
+    print("\n没有可用于推理的模型。下载：Release models-v1 的 "
+          "fall-detection-models-nested-v1.zip，解压到 acceptance/models_nested/")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(_main())

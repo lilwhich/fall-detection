@@ -314,6 +314,23 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-seg button:hover:not([disabled]) { color: var(--fx-ink); }
 .fx-seg button.on { background: var(--fx-surface); color: var(--fx-brand-ink); box-shadow: var(--fx-shadow-1); font-weight: 600; }
 .fx-seg button[disabled] { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+/* 权重缺失：不是 disabled 属性（仍需点击给出原因），用 aria-disabled 标记 */
+.fx-seg button.is-missing {
+  opacity: .45; cursor: not-allowed; text-decoration: line-through;
+  position: relative;
+}
+.fx-seg button.is-missing::after {
+  content: ""; position: absolute; right: 3px; top: 3px;
+  width: 5px; height: 5px; border-radius: 50%; background: var(--fx-fall);
+}
+.fx-btn.is-busy { position: relative; color: transparent; pointer-events: none; }
+.fx-btn.is-busy::after {
+  content: ""; position: absolute; width: 12px; height: 12px;
+  left: 50%; top: 50%; margin: -7px 0 0 -7px;
+  border: 2px solid currentColor; border-right-color: transparent;
+  border-radius: 50%; color: var(--fx-brand); animation: fx-spin .8s linear infinite;
+}
+@keyframes fx-spin { to { transform: rotate(360deg); } }
 
 /* ---------------------------------------------------------------- 卡片 */
 .fx-card {

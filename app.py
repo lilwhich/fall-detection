@@ -7,7 +7,7 @@
 启动: python app.py [端口]
      默认 http://127.0.0.1:8765
 """
-import os, re, sys, json, time, queue, threading, traceback, mimetypes, urllib.parse
+import os, re, sys, json, time, queue, subprocess, threading, traceback, mimetypes, urllib.parse
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 import pipeline
@@ -354,6 +354,17 @@ def system_payload():
     except Exception as e:
         add_check("OpenCV 视频解码", False, "%s: %s" % (type(e).__name__, e))
 
+    # FFmpeg 不在 PATH 时，上传会被误报成「视频无法解码」，所以这里必须先自检
+    try:
+        rc, out, err = pipeline.run_capture(["ffprobe", "-version"], timeout=8)
+        first = (out or "").splitlines()[0] if out else ""
+        add_check("FFmpeg / ffprobe", rc == 0 and bool(first),
+                  first or ("可执行但无输出" if rc == 0 else (err or "执行失败")[:120]))
+    except FileNotFoundError:
+        add_check("FFmpeg / ffprobe", False, "未找到 ffprobe，上传与视频探测均不可用")
+    except Exception as e:
+        add_check("FFmpeg / ffprobe", False, "%s: %s" % (type(e).__name__, e))
+
     try:
         import mediapipe as mp  # noqa: F401
         add_check("MediaPipe Pose", True, "mediapipe " + str(getattr(mp, "__version__", "?")))
@@ -660,7 +671,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not info["w"] or not info["h"]:
                     raise ValueError("无有效视频流")
             except Exception as e:
-                raise IOError("视频无法解码: %s" % e)
+                raise IOError("视频校验失败: %s" % e)
 
             os.replace(tmp, dest)
         except Exception as e:

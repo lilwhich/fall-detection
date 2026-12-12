@@ -19,7 +19,7 @@
 
 两段视频恰好各由一路独立命中，这也是双路设计的初衷——**没有哪一路是万能的，但它们叠起来能互相兜住**。
 
-结论由 `tests/test_regression.py` 的 **17 项回归检查**锁定：任何改动只要让这两段视频的结论变化，测试即失败。
+结论由 `tests/test_regression.py` 的 **16 项回归检查**锁定：任何改动只要让这两段视频的结论变化，测试即失败。
 
 ---
 
@@ -77,12 +77,9 @@ pip install -r requirements-dl.txt -r requirements-acceptance.txt
 
 权重不入库（`*.pt` / `*.npz` 在 `.gitignore` 里），两种方式二选一：
 
-**A. 下载（推荐）** — 从 [Release models-v1](https://github.com/lilwhich/fall-detection/releases/tag/models-v1) 取：
-
-```bash
-# 解压后目录结构应为 acceptance/models_nested/{mlp,tcn}/ 与 acceptance/models/{mlp,tcn}/
-sha256sum -c SHA256SUMS.txt
-```
+**A. 下载（推荐）** — 从 [Release models-v1](https://github.com/lilwhich/fall-detection/releases/tag/models-v1) 取
+`fall-detection-models-nested-v1.zip`（**优先这个**，nested 口径）。校验与解压的完整命令见
+[「模型权重下载」](#模型权重下载) 一节；只跑规则系统可以不下载权重。
 
 **B. 自己训（约 1 分钟，需 URFD 数据）**：
 
@@ -118,10 +115,10 @@ python -m dl.train --cv nested --model tcn --seqs acceptance/seqs_accept10.txt  
 |---|---|
 | 系统总览 | 运行状态、累计处理视频、规则系统检出事件、当前模型、平均处理帧率、单窗耗时；最近视频/作业/事件、模型摘要、运行环境 |
 | 视频检测 | 左侧监控画面 + 动作时间轴 + 骨骼特征视图（65%），右侧算法切换、三分类概率、实时指标、事件列表、视频库（35%）；下方四条第帧指标曲线（带游标与悬停读数）、概率曲线、事件日志 |
-| 数据集管理 | 10 段验收视频清单（可筛选）、1841 行逐帧指标的**服务端分页表**（50 行/页、表头固定、横向滚动）、Excel/CSV 下载 |
+| 数据集管理 | 10 段验收视频清单（可筛选）、1841 行逐帧指标的**前端分页表**（每页 50 行、表头固定、横向滚动；完整 CSV/Excel 可下载）、Excel/CSV 下载 |
 | 模型中心 | MLP / TCN / ST-GCN 的结构、输入维度、参数量、权重状态、单窗耗时；ST-GCN 明确标注「实验性 · 未部署」 |
 | 实验分析 | Macro-F1 条形对比（含 95% CI）、混淆矩阵、事件级指标、11 条实验档案 |
-| 系统设置 | Python / 平台 / 线程、依赖版本、9 项依赖检查、路径存在性、规则参数（只读） |
+| 系统设置 | Python / 平台 / 线程、依赖版本、10 项依赖自检（含 FFmpeg / 权重状态）、8 条路径存在性、规则参数（只读） |
 
 也可用 URL 直接进某页，演示时省去点击：
 
@@ -143,9 +140,15 @@ http://127.0.0.1:8765/demo.html#settings     # 系统设置（依赖自检）
 | **实验分析** | **系统设置** |
 | ![实验](docs/screenshots/05_experiments.png) | ![设置](docs/screenshots/06_settings.png) |
 
-TCN 模式下的真实推理概率（`#detect,tcn,2`）：
+TCN 模式下的真实推理结果（`#detect,tcn,2`：5 个窗口、概率 0.479/0.047/0.474、单窗 32 ms）：
 
 ![TCN 概率曲线](docs/screenshots/07_detect_tcn.png)
+
+窄屏（900px）下侧边栏收为抽屉、检测页转单列；1920 宽下内容区最大化：
+
+| 900px 窄窗 | 1920×1080 |
+|---|---|
+| ![窄窗](docs/screenshots/08_detect_narrow.png) | ![1920](docs/screenshots/09_overview_1920.png) |
 
 **设计约束**（都写进了 `tests/test_frontend.py`，不是口头承诺）：
 
@@ -171,12 +174,16 @@ python fall_detect.py videos/1.mp4
 # 单模型在视频/缓存序列上推理
 python -m dl.predict --run acceptance/models_nested/tcn --video videos/2.mp4
 
-# 测试：规则 16 项 + 数据层 29 项 + 验收 21 项 + 推理链路 44 项 + 前端 66 项
-python tests/test_regression.py
-python tests/test_dl.py
-python tests/test_acceptance.py
-python tests/test_inference.py
-python tests/test_frontend.py
+# 测试：一条命令跑完整验收（自动起临时服务与无头浏览器，汇总成一份报告）
+python tests/run_all.py --strict
+
+# 也可以单跑某一套（--strict 时「有关键项跳过」会非 0 退出）
+python tests/test_regression.py    # 规则系统
+python tests/test_dl.py            # 数据层与模型结构
+python tests/test_acceptance.py    # 验收交付数据
+python tests/test_inference.py     # 深度推理链路
+python tests/test_frontend.py      # 前端契约
+node tests/cdp_interactions.js     # 浏览器真实点击 + 推理闭环（需 Edge/Chrome）
 ```
 
 结果统一落在 `output/`，`results.json` 是汇总，`output/demo/*.json` 是逐帧轨迹与分段
@@ -213,12 +220,19 @@ python tests/test_frontend.py
 │   ├── evaluate.py       #   统一指标 + 序列级 bootstrap CI
 │   └── predict.py        #   命令行单序列推理
 ├── acceptance/           # 10 段验收交付：Excel、逐帧 CSV、manifest、两套 5 折权重
-├── tests/                # 回归 17 项 / 数据层 28 项 / 验收 22 项 / 推理链路 12 组
+├── tests/                # 六套测试，共 266 项；run_all.py 是总入口
+│   ├── harness.py        #   PASS/FAIL/SKIP 三态骨架 + 报告（output/test_report.d/*.json）
+│   ├── run_all.py        #   总入口：五个脚本 + 浏览器交互，汇总 output/test_report.json
+│   ├── test_regression.py#   规则系统 16 项（两段课内视频结论与门控参数）
+│   ├── test_dl.py        #   数据层与模型结构 37 项（合成序列 / URFD / torch 三层）
+│   ├── test_acceptance.py#   验收交付数据 40 项（行数、时间戳、标签、折隔离、Excel）
+│   ├── test_inference.py #   深度推理 58 项（登记表、建窗、因果、缺失点、HTTP 端到端）
+│   ├── test_frontend.py  #   前端契约 66 项（DOM id、接口、类名前缀、无外链）
+│   └── cdp_interactions.js#  浏览器交互 49 项（真实点击 + 推理闭环 + 异常降级）
 ├── start_demo.bat/.sh    # 一键启动脚本
 ├── videos/               # 输入视频
 ├── output/               # 标注视频、分屏视频、特征特写、曲线图、海报、结果 JSON、推理日志
-├── assets/               # 预览图
-└── docs/                 # 实验报告、审计报告、能量门控设计、深度学习结果与使用说明
+└── docs/                 # 实验报告、审计报告、能量门控设计、深度学习结果与使用说明、界面截图
 ```
 
 > **判定入口唯一**：规则路径下，命令行、演示台、上传处理三条路径都调用 `fall_detect.detect()`，
@@ -344,7 +358,7 @@ E = mean(|g[i] - g[i-1]|)          # 逐像素差取绝对值后求平均
 - [x] 双路 A/B 特征 + 融合去重
 - [x] B2 低帧率兜底
 - [x] **C 路：能量门控落地**（`ratio ≥ 2.48 OR drop ≥ 0.235`，误报序列 −47%）
-- [x] 回归测试锁定（17 项）+ 门控设计文档 + 跨机位标定流程
+- [x] 回归测试锁定（16 项）+ 门控设计文档 + 跨机位标定流程
 - [ ] **预警通道**——能量 3 帧内突增 50% 且 >1.0 时先亮黄灯「疑似下坠」，形态确认后转红，呈现「先怀疑、后确认」的两段式反应
 - [ ] 阈值自动标定——用视频前 1s 的直立形态反推场景基准，代替写死的 1.10/1.25
 
@@ -417,10 +431,12 @@ F1 相对规则基线提升 **+0.424**。特征重要性前 8 名里 6 个是滚
 - **窗口**：按秒切（推荐 1.0 s，主对比另含 2.0 s / 3.0 s，步长 0.25 s），**先按视频序列分折，再切窗**
 - **因果性**：时间卷积只在左侧填充、取末帧输出、逐时刻 LayerNorm（不用 GroupNorm，它会在时间维统计）
 
+> **表一：数据集 = URFD 全量 70 段（30 跌倒 + 40 日常活动）；口径 = `outer`（历史，见下方说明）。**
+> 1.0 s 窗为 988 个窗口；2.0 s 窗为 786 个（跌倒片段太短，部分段切不出窗口）；两者不可直接比较。
+
 | 方案 | 事件级 F1 | 跌倒召回 | 误报事件 | 主动躺下→跌倒 | 单窗推理 |
 |---|---|---|---|---|---|
-| **MLP 1.0 s** | 0.879 | **0.967**（29/30） | 7 | 5.8% | 0.37 ms |
-| MLP 2.0 s | **0.881** | 0.867（26/30） | **3** | 3.1% | 0.37 ms |
+| **MLP 1.0 s** | 0.879 | **0.967**（29/30） | 7 | 5.8% | 0.37 ms || MLP 2.0 s | **0.881** | 0.867（26/30） | **3** | 3.1% | 0.37 ms |
 | TCN 2.0 s | 0.825 | 0.867（26/30） | 7 | 6.7% | 1.78 ms |
 | ST-GCN 2.0 s | 0.696 | 0.800（24/30） | 15 | 19.0% | 8.80 ms |
 | 规则系统（现行） | 0.703 | 0.967（29/30） | 24 | **0 次** | — |
@@ -445,14 +461,19 @@ P=python    # 换成你装了依赖的解释器（需 mediapipe / torch）
 $P -m dl.train --model mlp --win 2.0 --stride 0.25 --epochs 80 --tag full2s
 $P -m dl.compare --tag full2s     # 汇总对比表
 $P -m dl.predict --run acceptance/models_nested/tcn --video videos/2.mp4
-$P tests/test_dl.py               # 28 项（数据层 16 + 模型层 12）
+$P tests/test_dl.py               # 37 项（合成序列 / URFD / 模型结构三层）
 ```
 
 细节见 [`docs/dl_guide.md`](docs/dl_guide.md) 与 [`docs/dl_results.md`](docs/dl_results.md)。
 
-### 网页里的实时推理（不是贴历史结果）
+### 网页里的深度推理（真实前向，但属离线分析）
 
-演示台的 MLP/TCN 模式走这条链路，每次都是真实前向：
+演示台的 MLP/TCN 模式走这条链路，每次都是真实前向（**整段视频离线分析**，
+不是摄像头实时流式检测）：
+
+```
+视频上传 → 整段抽关键点 → 逐窗口概率推理 → 视频级跌倒事件 → 页面展示
+```
 
 ```
 视频 → MediaPipe Pose(conf 0.3 + 小目标放大) → 235 维因果特征 → 按秒建窗
@@ -503,18 +524,64 @@ $P tests/test_dl.py               # 28 项（数据层 16 + 模型层 12）
 
 ### 模型权重下载
 
-`.pt` 与 `.npz` 属二进制产物，不纳入版本库。需要跑深度模型推理时，从 Release 取回：
+`.pt` 与 `.npz` 属二进制产物，不纳入版本库（`.gitignore` 已排除），
+从 Release 取回后放进 `acceptance/`。**规则系统不需要权重**，不下载也能跑。
 
 | 项 | 值 |
 |---|---|
-| 下载地址 | https://github.com/lilwhich/fall-detection/releases/tag/models-v1 |
-| 附件 | `fall-detection-models-v1.zip`（outer 口径）+ `fall-detection-models-nested-v1.zip`（nested 口径）+ `SHA256SUMS.txt` |
+| 下载页 | https://github.com/lilwhich/fall-detection/releases/tag/models-v1 |
+| **优先下载** | `fall-detection-models-nested-v1.zip` → 解压到 `acceptance/models_nested/` |
+| 历史版本（可选） | `fall-detection-models-v1.zip` → 解压到 `acceptance/models/`，**只用于复现旧结果**，指标偏乐观 |
+| 校验文件 | `SHA256SUMS.txt`（与两个 zip 同页） |
+| nested 包 SHA-256 | `f6efc918fce7f928509a27760be05fd9bc73a35ba206229a6cc4ae845f613deb` |
+
+> 该 SHA-256 取自 Release 发布记录（权重不入库，仓库内没有可比对的副本）。
+> 下载后请按下面的命令自行校验，**不一致就不要用来跑推理**。
+
+**校验（Windows）**：
+
+```powershell
+Get-FileHash .\fall-detection-models-nested-v1.zip -Algorithm SHA256 | Format-List
+# 应输出上面的 f6efc918...；也可用 certutil -hashfile <文件> SHA256
+```
+
+**校验（macOS / Linux）**：
 
 ```bash
-sha256sum -c SHA256SUMS.txt
-unzip fall-detection-models-nested-v1.zip -d .   # → acceptance/models_nested/{mlp,tcn}/
-unzip fall-detection-models-v1.zip -d .          # → acceptance/models/{mlp,tcn}/（可选）
+sha256sum fall-detection-models-nested-v1.zip      # macOS 用 shasum -a 256
 ```
+
+**解压（Windows PowerShell）**：
+
+```powershell
+Expand-Archive .\fall-detection-models-nested-v1.zip -DestinationPath .
+# 解压后确认：acceptance\models_nested\mlp\fold0.pt ... fold4_norm.npz
+```
+
+**解压（macOS / Linux）**：
+
+```bash
+unzip fall-detection-models-nested-v1.zip -d .
+```
+
+**解压后必须自检**（这一步会告诉你目录放对没有，不用靠猜）：
+
+```bash
+python -m dl.registry
+```
+
+预期每个可用模型一行 `OK  MLP state=ok 折=5 权重集=nested…`。
+每个模型目录应含 10 个权重文件（`fold0..4.pt` + `fold0..4_norm.npz`），
+外加 `metrics.json` / `folds.jsonl` / `SOURCE.txt` 等元数据。
+
+**放错目录时的排查**：
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `python -m dl.registry` 显示 `missing` | 解压出来的是 `models_nested\`，不是 `acceptance\models_nested\` | 把 `models_nested` 整个移到 `acceptance\` 下 |
+| 页面 MLP/TCN 按钮置灰，提示「维度不符」 | 权重与当前特征层版本不匹配（`metrics.json` 里 `in_dim` ≠ 235） | 换用 Release 里的包，或按第 2 节 B 重训 |
+| 页面提示「缺少第 2 折的权重」 | zip 解压不完整 | 重新解压；注意别把 `fold2.pt` 解到别的目录 |
+| 上传视频报「视频校验失败」 | 缺少 ffmpeg / ffprobe，或不在 PATH | 装 FFmpeg 后重启服务；`/api/system` 的「FFmpeg / ffprobe」一项会显示状态 |
 
 替代方案（不下载）：用
 `python -m dl.train --cv nested --seqs acceptance/seqs_accept10.txt` 重训，
@@ -534,7 +601,10 @@ unzip fall-detection-models-v1.zip -d .          # → acceptance/models/{mlp,tc
 - 用选定轮数在**完整外层训练折**重训，最后只在测试折评估一次
 - 归一化 mu/sd、类别权重全部只由训练数据估计；报警判据固定 `argmax == fall`
 
-| 模型 | Macro-F1 | 95% CI | 跌倒召回 | 主动躺下→跌倒 | 事件级（5 段跌倒） | 参数 | 单窗推理 |
+> **数据集 = 验收子集 10 段（152 个 1.0 s 窗口）；口径 = `nested`。**
+> 左边四列是**窗口级**指标（每 1 s 一个窗口判一次），"事件级"列才是**视频级**跌倒事件，两者不可混谈。
+
+| 模型 | 窗口级 Macro-F1 | 95% CI | 跌倒召回 | 主动躺下→跌倒 | 事件级（5 段跌倒） | 参数 | 单窗推理 |
 |---|---|---|---|---|---|---|---|
 | MLP | 0.8806 | 0.750~0.983 | 0.978 | **0.0%** | 5/5 检出，0 误报，延迟 0.63 s | 60,675 | **0.27 ms** |
 | TCN | **0.9144** | 0.815~0.987 | 0.913 | **0.0%** | 5/5 检出，0 误报，延迟 **0.20 s** | 115,267 | 1.61 ms |
@@ -575,13 +645,25 @@ start_demo.bat          # Windows 双击；macOS/Linux: ./start_demo.sh
    **ST-GCN 明确标注「实验性 · 未部署」**，并写出它差在哪里
 5. **实验分析** — Macro-F1 条形对比（含 95% CI）、混淆矩阵、事件级指标、11 条实验档案，
    **nested 与 outer 两种口径分开标注**，可切换「验收子集 / URFD 全量」
-6. **系统设置** — Python / 平台 / 线程、7 个依赖版本、9 项依赖自检、8 个路径存在性、
+6. **系统设置** — Python / 平台 / 线程、7 个依赖版本、10 项依赖自检（含 FFmpeg）、8 条路径存在性、
    规则参数（只读，取值实时读 `fall_detect.CFG`）
 
 演示时可直接用 URL 跳到指定页与模式：`#detect,tcn,2`（检测页 + TCN + 第 2 段视频）、
 `#experiments`、`#dataset`。
 
-界面截图见 `docs/screenshots/`（1920/1440/1366/1280 四档分辨率实测，见下节）。
+界面截图见 `docs/screenshots/`（9 张，均取自实际启动的服务）。
+
+分辨率实测（用 CDP 设视口后逐页量 `scrollWidth - clientWidth`，不是凭肉眼判断）：
+
+| 视口 | 六页横向溢出 | 侧边栏 | 检测页视频高度 |
+|---|---|---|---|
+| 1920×1080 | 0 | 常驻（sticky） | 540 px |
+| 1440×900 | 0 | 常驻 | 450 px |
+| 1366×768 | 0 | 常驻 | 384 px |
+| 1280×720 | 0 | 常驻 | 360 px |
+| 900×780 | 0 | 收为抽屉（汉堡键出现） | 390 px（单列） |
+
+> 唯一"越界"的是数据集页宽表内部单元格，它在 `.fx-table-wrap` 的横向滚动容器里，属预期行为。
 
 ### 复现命令
 
@@ -595,23 +677,29 @@ $P -m dl.train --cv nested --model tcn --win 1.0 --stride 0.25 --epochs 80 --pat
 $P -m dl.build_acceptance_xlsx                               # 生成 Excel
 $P -m dl.build_feature_schema                                # 生成 feature_schema.json
 $P -m dl.build_experiments_archive                           # 汇总实验指标
-$P tests/test_regression.py && $P tests/test_dl.py           # 16 + 29 项
-$P tests/test_acceptance.py && $P tests/test_inference.py    # 21 项 + 端到端 44 项
-$P tests/test_frontend.py                                     # 66 项（UI 契约）
+$P tests/run_all.py --strict                                  # 全量 266 项，一条命令
 ```
 
-真实点击回归（需要本机有 Edge，会自己起无头浏览器并驱动 DevTools 协议）：
+真实浏览器回归（需要本机有 Edge 或 Chrome，会自己起临时服务与无头浏览器）：
 
 ```bash
-# 另开一个终端
-msedge --headless=new --remote-debugging-port=9333 \
-       --user-data-dir=/tmp/cdpprof about:blank &
-node tests/cdp_interactions.js                                # 14 项交互检查
+$P tests/run_all.py --strict          # 会自动串起这一层，不用手动开浏览器
+# 也可以单独跑（自己已有服务在 8765 时）：
+node tests/cdp_interactions.js        # 49 项：交互 + 推理闭环 + 异常降级
 ```
 
-覆盖：逐帧表首屏 50 行与翻页、按视频/类别筛选、播放按钮、上一/下一事件跳转、
-模式切换后概率区清空、时间轴点击跳转、总览页事件点击跳转。这层测的不是「元素存在」，
-而是「点下去真的动了」。脚本用 `FD_BASE=...` 可指向任意端口，交付包解压后同样跑过一遍。
+四组覆盖：
+
+| 组 | 内容 |
+|---|---|
+| 页面交互 | 逐帧表首屏 50 行与翻页、按视频/类别筛选、播放按钮、上一/下一事件跳转、时间轴点击跳转 |
+| 推理闭环 | 选 2.mp4 → 切 MLP / TCN → 点「立即推理」→ 校验 `/api/infer` 请求、任务完成、三分类概率和为 1、概率曲线有真实折点、事件数与后端任务一致 |
+| 结果一致性 | 切回规则系统后概率区清空、大字状态与报警徽标不残留旧模型结论 |
+| 异常与边界 | 连点三次只提交一次、推理中忙碌态、快速切换、0.4 s 片段（真实上传）提示无法推理、权重缺失时按钮禁用并回落规则系统 |
+
+> 只有「权重缺失」这一条用 Fetch 域模拟 `/api/models` 的返回（用来验证 UI 降级），
+> 用例名里写明「模拟」，不涉及任何推理数值。其余全部用真实权重与真实视频。
+> 脚本支持 `FD_BASE` / `FD_CDP` / `FD_REPORT` 环境变量，交付包内可复跑。
 
 > `--cv outer` 仍保留，用于复现历史结果；新实验一律用 `--cv nested`（默认值）。
 > 不加 `--cv` 时目录名里会带 `nested`，与历史 `outer` 结果天然分开，不会互相覆盖。
@@ -630,7 +718,8 @@ node tests/cdp_interactions.js                                # 14 项交互检�
 | 公开数据集 | URFD 70 段全量 | 检出 29/30 = 96.7%，ADL 误报 16/40 = 40.0% |
 | 界面分辨率 | 1920×1080 / 1440×900 / 1366×768 / 1280×720 / 900 窄窗 | 均无横向溢出；≤1023px 侧边栏收为抽屉，检测页转单列 |
 | 前端契约 | 86 个 DOM id 引用 / 14 条接口路由 / 66 项断言 | 全部通过（`tests/test_frontend.py`） |
-| 真实点击 | 翻页 / 筛选 / 播放 / 事件跳转 / 时间轴 / 模式切换 | 14 项全部生效（`tests/cdp_interactions.js`，CDP 驱动无头 Edge；交付包内复跑同样全通过） |
+| 浏览器交互 | 分页 / 筛选 / 播放 / 事件跳转 / 时间轴 / 模式切换 / **MLP·TCN 真实推理闭环** / 异常降级 | **49 项全部通过**（`tests/cdp_interactions.js`，CDP 驱动无头 Edge） |
+| 全量验收 | 五套脚本 + 浏览器交互，共 266 项断言 | `python tests/run_all.py --strict` → **PASS / 0 FAIL / 0 SKIP**（退出码 0） |
 
 ---
 

@@ -22,6 +22,47 @@
 
   var elVideo = null, elFeature = null;
 
+  /* ---------------------------------------------------------- 模型可用性 */
+  // /api/models 的 state ∈ ok / missing / incompatible / error。
+  // 不可用时按钮必须显式禁用并给出原因，不能让用户点了才发现没权重。
+  function modelState(m) {
+    if (m === "rule") return { ok: true, reason: "", label: "确定性判定" };
+    var i = (S.modelStat || {})[m];
+    if (!i) return { ok: null, reason: "尚未查询到模型状态", label: "" };
+    return {
+      ok: !!i.available,
+      reason: i.reason || "",
+      label: i.weights_set_label || "",
+      state: i.state
+    };
+  }
+
+  function applyModelAvailability() {
+    FX.$$("#modesel button").forEach(function (b) {
+      var m = b.dataset.mode, s = modelState(m), miss = s.ok === false;
+      b.classList.toggle("is-missing", miss);
+      b.setAttribute("aria-disabled", miss ? "true" : "false");
+      b.title = miss ? ("不可用 · " + s.reason)
+        : (m === "rule" ? "确定性判定，免训练" : (s.label || "五折集成 · CPU 前向"));
+    });
+    if (S.MODE !== "rule" && modelState(S.MODE).ok === false) {
+      var lost = MODE_LABEL[S.MODE], why = modelState(S.MODE).reason;
+      setMode("rule");
+      FX.toast(lost + " 权重不可用，已切回规则系统", "err", why);
+    }
+    updateModePanel();
+  }
+
+  async function loadModelStat() {
+    try {
+      var d = await FX.api("api/models");
+      S.modelStat = d.models || {};
+      applyModelAvailability();
+    } catch (e) {
+      FX.toast("模型状态查询失败：" + e.message, "err");
+    }
+  }
+
   /* ---------------------------------------------------------- 视频库 */
   function renderLib() {
     var box = FX.$("tabs");
@@ -485,6 +526,14 @@
         if (v) v.textContent = "—";
       });
       if (box) { box.classList.add("is-off"); box.style.opacity = ".38"; }
+      // 关键：模型未运行时必须把大字状态与报警徽标一并清掉，
+      // 否则切到 MLP 后仍显示规则系统的「正常活动」，看起来像模型给了结论。
+      var stEl = FX.$("st");
+      if (stEl) {
+        stEl.textContent = S.MODE === "rule" ? "—" : "未运行";
+        stEl.style.color = "var(--fx-ink-3)";
+      }
+      if (FX.$("badge")) FX.$("badge").innerHTML = "";
       if (FX.$("stSource")) FX.$("stSource").textContent = S.MODE === "rule" ? "规则系统" : MODE_LABEL[S.MODE] + "（未运行）";
       return;
     }
@@ -546,6 +595,17 @@
 
     if (FX.$("modeBadge")) FX.$("modeBadge").textContent = "五折集成";
     if (!S.data) { box.textContent = "先选择或上传一段视频"; return; }
+    var ms = modelState(S.MODE);
+    if (ms.ok === false) {
+      box.innerHTML = '<span style="color:var(--fx-fall)">' + FX.esc(MODE_LABEL[S.MODE]) +
+        " 权重不可用</span><div class=\"fx-hint\" style=\"margin-top:6px\">" + FX.esc(ms.reason) +
+        "</div><div class=\"fx-hint\" style=\"margin-top:6px\">" +
+        "从 Release 下载 models-v1 的 nested 权重解压到 acceptance/models_nested/ 后刷新页面</div>";
+      mt.textContent = "";
+      updateProbs(elVideo ? elVideo.currentTime || 0 : 0);
+      if (FX.charts) FX.charts.renderProb();
+      return;
+    }
     var r = dlOf(S.MODE);
     if (!r) {
       box.innerHTML = MODE_LABEL[S.MODE] + " 尚未在该视频上运行。" +
@@ -554,16 +614,36 @@
       mt.textContent = "";
       var btn = FX.$("runbtn");
       if (btn) btn.addEventListener("click", function () { runInfer(S.MODE); });
+      updateProbs(elVideo ? elVideo.currentTime || 0 : 0);
       if (FX.charts) FX.charts.renderProb();
       return;
     }
     if (r.error) {
-      box.innerHTML = '<span style="color:var(--fx-fall)">推理失败：' + FX.esc(r.error) + "</span>";
+      box.innerHTML = '<span style="color:var(--fx-fall)">推理失败：' + FX.esc(r.error) +
+        "</span><div style=\"margin-top:8px\"><button class=\"fx-btn fx-btn-sm\" id=\"runbtn\">" +
+        '<svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>重试</button></div>';
+      mt.textContent = "";
+      var rb = FX.$("runbtn");
+      if (rb) rb.addEventListener("click", function () { runInfer(S.MODE); });
+      updateProbs(elVideo ? elVideo.currentTime || 0 : 0);
+      if (FX.charts) FX.charts.renderProb();
+      return;
+    }
+    if (!r.n_windows) {
+      box.innerHTML = '<span style="color:var(--fx-warn)">' +
+        FX.esc(r.note || "视频短于一个推理窗口，无法推理") + "</span>" +
+        '<div class="fx-hint" style="margin-top:6px">至少需要 ' + (r.win || 1.0) +
+        " s 连续画面（当前片段不足）</div>";
+      mt.textContent = "0 个窗口 · 特征 " + r.feature_dim + " 维";
       if (FX.charts) FX.charts.renderProb();
       return;
     }
     box.innerHTML = "窗口 " + r.win + " s / 步长 " + r.stride + " s · 窗口数 " + r.n_windows +
-      " · 阈值 p≥" + r.thr + " · 姿态检出率 " + FX.pct(r.pose_rate, 0);
+      " · 阈值 p≥" + r.thr + " · 姿态检出率 " + FX.pct(r.pose_rate, 0) +
+      '<div style="margin-top:8px"><button class="fx-btn fx-btn-sm" id="runbtn2">' +
+      '<svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>重新推理</button></div>';
+    var rb2 = FX.$("runbtn2");
+    if (rb2) rb2.addEventListener("click", function () { runInfer(S.MODE); });
     mt.textContent = "单窗 " + r.ms_per_window + " ms · 特征 " + r.feature_dim + " 维 · 事件 " +
       (r.events || []).length + " 次";
     if (r.warn_pose) warn.innerHTML = '<div class="fx-alert is-warn" style="margin:10px 0 0">' +
@@ -574,6 +654,12 @@
   }
 
   function setMode(m) {
+    var ms = modelState(m);
+    if (ms.ok === false) {
+      // 深链接（#detect,mlp,2）或脚本调用也可能指向缺失模型，这里统一拦下
+      FX.toast(MODE_LABEL[m] + " 权重不可用，保持规则系统", "err", ms.reason);
+      m = "rule";
+    }
     S.MODE = m;
     FX.$$("#modesel button").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === m); });
     FX.topModel(MODE_LABEL[m]);
@@ -585,15 +671,31 @@
 
   async function runInfer(m) {
     if (!S.data) return;
+    if (S.inferring) {
+      FX.toast("已有推理任务在运行，请等它完成", "info");
+      return;
+    }
+    var ms = modelState(m);
+    if (ms.ok === false) {
+      FX.toast(MODE_LABEL[m] + " 权重不可用：" + ms.reason, "err", "无法推理");
+      return;
+    }
+    S.inferring = m;
+    var btn = FX.$("runbtn");
+    if (btn) { btn.disabled = true; btn.classList.add("is-busy"); }
     try {
       FX.progress.show("提交推理…", 0.05, S.data.name + " · " + MODE_LABEL[m]);
       var j = await FX.post("api/infer", { name: S.data.name, model: m });
       S.activeJob = j.job;
       startPoll();
     } catch (e) {
+      S.inferring = null;
+      if (btn) { btn.disabled = false; btn.classList.remove("is-busy"); }
       FX.progress.show("推理失败", 1, e.message);
-      FX.toast("推理失败：" + e.message, "err");
+      FX.toast("推理失败：" + e.message, "err", MODE_LABEL[m]);
       setTimeout(function () { FX.progress.hide(); }, 4500);
+      if (FX.charts) FX.charts.renderProb();
+      updateModePanel();
     }
   }
 
@@ -657,6 +759,7 @@
     if (j.state === "running") return;
     if (j.state === "done") {
       var m = j.meta || {};
+      S.inferring = null;
       FX.progress.show("识别完成", 1,
         (j.name || "") + " · 检出 " + (m.fall_count === undefined ? "?" : m.fall_count) +
         " 次跌倒 · " + (m.elapsed || "?") + " s");
@@ -669,11 +772,13 @@
       return;
     }
     if (j.state === "error") {
+      S.inferring = null;
       FX.progress.show("处理失败", 1, j.error || "未知错误");
       S.activeJob = null;
       stopPoll();
       FX.toast(j.error || "处理失败", "err", j.name || "");
       setTimeout(function () { FX.progress.hide(); hideJobProgress(); }, 6000);
+      updateModePanel();
     }
   }
 
@@ -729,10 +834,18 @@
       if (scanBtn) scanBtn.addEventListener("click", scan);
 
       FX.$$("#modesel button").forEach(function (b) {
-        b.addEventListener("click", function () { setMode(b.dataset.mode); });
+        b.addEventListener("click", function () {
+          var ms = modelState(b.dataset.mode);
+          if (ms.ok === false) {
+            FX.toast(MODE_LABEL[b.dataset.mode] + " 权重不可用", "err", ms.reason);
+            return;
+          }
+          setMode(b.dataset.mode);
+        });
       });
 
       FX.bindDropzone(upload);
+      loadModelStat();
       loadList(true);
       loop();
     },

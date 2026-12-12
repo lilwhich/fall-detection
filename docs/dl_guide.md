@@ -133,6 +133,6 @@ print(r["events"], r["pose_rate"], r["ms_per_window"])
 ## 七、测试
 
 ```bash
-$P tests/test_dl.py          # 28 项：数据层 16 + 模型层 12
+$P tests/test_dl.py          # 35 项：合成序列 / URFD / 模型结构
 $P tests/test_regression.py  # 原有回归测试，必须同时保持全绿
 ```

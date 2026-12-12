@@ -46,16 +46,43 @@ def unique_name(name):
     return f"{name}_{time.strftime('%H%M%S')}"
 
 
+def run_capture(cmd, timeout=None):
+    """跑子进程并拿到输出。
+
+    为什么不用 `capture_output=True`：在长时间运行的服务里，管道捕获会静默失效
+    （rc=0、stdout 读到空串；Windows + 多线程 HTTP 服务实测复现），
+    表现为「ffprobe 读不到任何东西 → 上传被误判为文件损坏」。
+    改用临时文件接收输出，绕开管道这一环。返回 (rc, stdout, stderr)。
+    """
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="fd_cap_") as td:
+        op = os.path.join(td, "out.txt")
+        ep = os.path.join(td, "err.txt")
+        with open(op, "wb") as fo, open(ep, "wb") as fe:
+            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=fo, stderr=fe,
+                               timeout=timeout)
+        with open(op, "rb") as fo, open(ep, "rb") as fe:
+            out = fo.read().decode("utf-8", "replace")
+            err = fe.read().decode("utf-8", "replace")
+    return r.returncode, out, err
+
+
 def probe(path):
-    r = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream=codec_name,width,height,r_frame_rate,pix_fmt,nb_frames"
-                          ":format=duration,size",
-         "-of", "json", path],
-        capture_output=True, text=True)
-    j = json.loads(r.stdout or "{}")
+    try:
+        rc, out, err = run_capture(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=codec_name,width,height,r_frame_rate,pix_fmt,nb_frames"
+                              ":format=duration,size",
+             "-of", "json", path])
+    except FileNotFoundError:
+        # 环境问题不要伪装成「文件损坏」：ffprobe 缺失时上传会被误判为不能解码
+        raise RuntimeError("未找到 ffprobe（FFmpeg 未安装或不在 PATH 中）")
+    j = json.loads(out or "{}")
     st = (j.get("streams") or [{}])[0]
     fmt = j.get("format") or {}
+    if rc != 0 and not st.get("width"):
+        raise RuntimeError("ffprobe 读取失败：%s"
+                           % ((err or "").strip()[:160] or "无输出（文件不存在或损坏）"))
     try:
         num, den = (st.get("r_frame_rate") or "25/1").split("/")
         fps = float(num) / float(den or 1)
@@ -102,7 +129,7 @@ def normalize(path, cb=None):
         cmd += ["-vf", ",".join(vf)]
     cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
             "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", tmp]
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
     os.replace(tmp, path)
     return path, probe(path), True
 
@@ -110,7 +137,8 @@ def normalize(path, cb=None):
 def grab_poster(video, out, at=0.05):
     """抽一帧当封面，避免页面首帧还没解码时出现黑块。"""
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at}", "-i", video,
-                    "-frames:v", "1", "-q:v", "3", out], check=True)
+                    "-frames:v", "1", "-q:v", "3", out],
+                   check=True, stdin=subprocess.DEVNULL)
 
 
 def make_feature_clip(sbs_path, out_path, cb=None):
@@ -118,7 +146,7 @@ def make_feature_clip(sbs_path, out_path, cb=None):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", sbs_path,
                     "-vf", "crop=640:526:640:0", "-c:v", "libx264", "-preset", "veryfast",
                     "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-                    out_path], check=True)
+                    out_path], check=True, stdin=subprocess.DEVNULL)
     if cb:
         cb(1.0)
 

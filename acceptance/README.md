@@ -16,13 +16,42 @@
 
 两套权重的 `metrics.json` 都原样保留，`SOURCE.txt` 记录各自的训练运行目录名。
 
+## 权重从哪来（优先 nested）
+
+权重是二进制产物，**不入库**（`*.pt` / `*.npz` 在 `.gitignore` 里）。
+从 [Release models-v1](https://github.com/lilwhich/fall-detection/releases/tag/models-v1) 下载：
+
+| 包 | 解压到 | 用途 |
+|---|---|---|
+| `fall-detection-models-nested-v1.zip`（**优先**） | `acceptance/models_nested/` | 演示台实际使用的 nested 口径权重 |
+| `fall-detection-models-v1.zip`（可选） | `acceptance/models/` | 只为复现历史 outer 结果，指标偏乐观 |
+
+nested 包 SHA-256：`f6efc918fce7f928509a27760be05fd9bc73a35ba206229a6cc4ae845f613deb`
+（取自 Release 发布记录；下载后请自行校验，不一致就别用）。
+
+```powershell
+Get-FileHash .\fall-detection-models-nested-v1.zip -Algorithm SHA256 | Format-List
+Expand-Archive .\fall-detection-models-nested-v1.zip -DestinationPath .
+python -m dl.registry          # 每个模型应显示 OK ... 折=5
+```
+
+```bash
+sha256sum fall-detection-models-nested-v1.zip && unzip fall-detection-models-nested-v1.zip -d .
+```
+
+**放错目录的典型现象**：`python -m dl.registry` 显示 `missing`，
+或演示台 MLP/TCN 按钮置灰并提示「权重目录不存在」——把解压出的 `models_nested/`
+移到 `acceptance/` 下即可（正确路径是 `acceptance/models_nested/{mlp,tcn}/`）。
+维度不符（`incompatible`）说明权重与当前特征层版本不匹配，换用 Release 包或按根 README 重训。
+
 ## 标签来源（验收要点）
 
 逐帧标签**全部来自 URFD 官方 CSV**：`-1` 跌倒前 / `0` 倒地过程 / `1` 倒地后；
 官方无标注的帧记 `-2` 并在 CSV 中标注「无标注」，**没有任何一帧使用模型预测作为标签**。
 `label_source` 列写明来源文件（`urfall-cam0-falls.csv` / `urfall-cam0-adls.csv`），可逐行回溯。
 
-`tests/test_acceptance.py` 会逐行重新读取官方 CSV 与交付表比对，22 项检查全部通过。
+`tests/test_acceptance.py` 会逐行重新读取官方 CSV 与交付表比对（40 项检查；
+缺 URFD 数据时该项标 SKIP 而不是伪装通过），可用 `python tests/test_acceptance.py --strict` 复核。
 
 ## 视频选择规则
 

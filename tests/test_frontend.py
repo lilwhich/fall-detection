@@ -6,8 +6,8 @@
     2. JS 里调用的接口路径必须是 app.py 真实注册的路由（不能凭空造接口）；
     3. 前端不得依赖外网 CDN、不得用 Emoji 当图标、自定义类必须 fx- 前缀。
 
-运行：  python tests/test_frontend.py
-退出码 0 = 全部通过。
+运行：  python tests/test_frontend.py [--strict]
+退出码: 0 = 全部执行且通过；1 = 有失败；2 = 严格模式下有跳过（INCOMPLETE）
 """
 import io
 import os
@@ -16,18 +16,15 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-FAILS = []
+from harness import make                         # noqa: E402
+
+H = None
 
 
 def check(cond, name, detail=""):
-    tag = "PASS" if cond else "FAIL"
-    line = "  %s  %s" % (tag, name)
-    if detail:
-        line += "（%s）" % detail
-    print(line)
-    if not cond:
-        FAILS.append(name)
+    return H.check(cond, name, detail)
 
 
 def read(p):
@@ -36,7 +33,10 @@ def read(p):
 
 
 def main():
-    print("== 1. 文件与依赖 ==")
+    global H
+    sys.stdout.reconfigure(encoding="utf-8")
+    H = make("frontend", "前端契约")
+    H.section("1. 文件与依赖")
     html_path = os.path.join(ROOT, "demo.html")
     check(os.path.isfile(html_path), "demo.html 存在")
     html = read(html_path)
@@ -57,7 +57,7 @@ def main():
         check(os.path.isfile(p), "脚本存在 %s" % f)
         check(('assets/js/%s' % f) in html, "demo.html 正确引入 %s" % f)
 
-    print("\n== 2. 无外网依赖 / 无 Emoji 图标 ==")
+    H.section("2. 无外网依赖 / 无 Emoji 图标")
     ext = re.findall(r'(?:src|href)="(https?:)?//[^"]+"', html)
     check(not ext, "demo.html 无外链资源", "发现 %d 处" % len(ext))
     joined = html + read(css)
@@ -70,10 +70,10 @@ def main():
     bad = [c for c in emoji if c not in "→←↑↓"]
     check(not bad, "不用符号/Emoji 充当功能图标", "发现 %r" % (set(bad) if bad else ""))
 
-    print("\n== 3. JS 引用的 DOM id 都存在 ==")
+    H.section("3. JS 引用的 DOM id 都存在")
     ids_in_html = set(re.findall(r'id="([^"]+)"', html))
     # 运行时动态创建的节点（生成后才存在），单独登记
-    dynamic = {"runbtn"}
+    dynamic = {"runbtn", "runbtn2"}     # 推理入口按状态动态生成（尚未运行 / 已有结果）
     refs = set()
     for f in js_files:
         s = read(os.path.join(ROOT, "assets", "js", f))
@@ -83,7 +83,7 @@ def main():
     check(not missing, "所有 id 引用都能在 demo.html 中找到",
           "缺失 %s" % missing if missing else "%d 个引用" % len(refs))
 
-    print("\n== 4. 接口契约 ==")
+    H.section("4. 接口契约")
     app_src = read(os.path.join(ROOT, "app.py"))
     routes = set(re.findall(r'path == "(/api/[\w/]+)"', app_src))
     must = ["/api/ping", "/api/videos", "/api/jobs", "/api/job", "/api/acceptance",
@@ -101,7 +101,7 @@ def main():
     check(not unknown, "JS 调用的接口都在后端注册",
           "未知 %s" % unknown if unknown else "%d 个调用" % len(calls))
 
-    print("\n== 5. 样式规范 ==")
+    H.section("5. 样式规范")
     css_src = read(css)
     cls = set(re.findall(r"\.([A-Za-z][\w-]*)\s*[,{:\s]", css_src))
     # 状态修饰符只以 .fx-xxx.on / .fx-kpi-trend.up 这种复合选择器出现，
@@ -127,7 +127,7 @@ def main():
     check("--fx-" in css_src and css_src.count("var(--fx-") > 40,
           "颜色/间距/字号全部走 CSS 变量", "%d 处 var()" % css_src.count("var(--fx-"))
 
-    print("\n== 6. 六页结构与关键交互入口 ==")
+    H.section("6. 六页结构与关键交互入口")
     for page in ("overview", "detect", "dataset", "models", "experiments", "settings"):
         check(('id="pg-%s"' % page) in html, "页面存在：pg-%s" % page)
         check(('data-p="%s"' % page) in html, "侧边栏入口存在：%s" % page)
@@ -146,9 +146,16 @@ def main():
     dead = [b for b in btn_ids if ('"%s"' % b) not in js_all]
     check(not dead, "没有未绑定行为的按钮", "疑似装饰 %s" % dead if dead else "%d 个按钮" % len(btn_ids))
 
-    print("\n%s（失败 %d 项）" % ("全部通过" if not FAILS else "存在失败", len(FAILS)))
-    return 1 if FAILS else 0
+    return H.finish()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception as exc:
+        if H is not None:
+            H.crash(exc)
+            sys.exit(H.finish())
+        raise

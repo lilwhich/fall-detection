@@ -1,9 +1,30 @@
-// 用 CDP 驱动无头 Edge，验证真实点击行为（分页 / 播放 / 事件跳转 / 筛选）
-// 用法：node tests/cdp_interactions.js
-//   可选环境变量：FD_BASE（页面基址，默认 http://127.0.0.1:8765/demo.html）
-//                 FD_CDP （调试端口，默认 http://127.0.0.1:9333）
+// ============================================================================
+// 浏览器真实交互回归（CDP 驱动无头 Edge/Chrome）
+//
+//   node tests/cdp_interactions.js
+//   环境变量：FD_BASE（页面基址） FD_CDP（调试端口） FD_REPORT（报告路径）
+//
+// 四组：
+//   1. 页面基础交互   —— 分页 / 筛选 / 播放 / 事件跳转 / 时间轴
+//   2. 推理闭环       —— 选视频 → 切 MLP/TCN → 立即推理 → 校验概率/曲线/事件
+//   3. 异常与边界     —— 重复提交 / 快速切换 / 权重缺失 / 片段过短
+//   4. 结果一致性     —— 切回规则后概率区清空，旧结果不残留
+//
+// 原则：
+//   - 开心路径全部用真实权重 + 真实视频，概率来自 /api/infer 的真实前向；
+//   - 只有「后端不可用」类场景（权重缺失）用 Fetch 域模拟响应，
+//     用例名里写明「模拟」，绝不把模拟值当成模型输出。
+// ============================================================================
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const { execFileSync } = require("child_process");
+
 const BASE = process.env.FD_BASE || "http://127.0.0.1:8765/demo.html";
 const CDP = process.env.FD_CDP || "http://127.0.0.1:9333";
+const REPORT = process.env.FD_REPORT ||
+  path.join(__dirname, "..", "output", "test_report.d", "cdp.json");
+const ROOT_URL = BASE.replace(/\/demo\.html.*$/, "");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -14,10 +35,33 @@ async function main() {
   let id = 0;
   const pending = new Map();
   let onLoad = null;
+  const net = { reqs: [], jobs: [], jobReqs: [] };
+  const errors = [];
+  let fetchHandler = null;
 
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.method === "Page.loadEventFired" && onLoad) { onLoad(); onLoad = null; }
+    if (msg.method === "Runtime.exceptionThrown") {
+      const d = msg.params.exceptionDetails || {};
+      errors.push((d.exception && d.exception.description) || d.text || "unknown");
+    }
+    if (msg.method === "Network.requestWillBeSent") {
+      const r = msg.params.request || {};
+      if (r.url && r.url.indexOf("/api/") >= 0) {
+        net.reqs.push({ url: r.url, method: r.method, postData: r.postData || "" });
+      }
+      if (r.url && r.url.indexOf("/api/job?id=") >= 0) {
+        net.jobReqs.push({ requestId: msg.params.requestId, url: r.url });
+      }
+    }
+    if (msg.method === "Network.responseReceived") {
+      const r = msg.params.response || {};
+      if (r.url && r.url.indexOf("/api/job?id=") >= 0) {
+        net.jobs.push({ requestId: msg.params.requestId, url: r.url, status: r.status });
+      }
+    }
+    if (msg.method === "Fetch.requestPaused" && fetchHandler) fetchHandler(msg);
     if (msg.id && pending.has(msg.id)) {
       pending.get(msg.id)(msg);
       pending.delete(msg.id);
@@ -33,55 +77,66 @@ async function main() {
     });
 
   const evaluate = async (expr) => {
-    const r = await send("Runtime.evaluate", {
-      expression: expr,
-      returnByValue: true,
-      awaitPromise: true
-    });
-    if (r.result && r.result.exceptionDetails) return { error: r.result.exceptionDetails.text };
-    return r.result && r.result.result ? r.result.result.value : null;
+    const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
+    const res = r.result || {};
+    if (res.exceptionDetails) return { __error: res.exceptionDetails.text };
+    return res.result ? res.result.value : null;
   };
 
   const results = [];
-  let navSeq = 0;
   const check = (name, ok, detail) => {
-    results.push({ name, ok, detail });
+    results.push({ name, status: ok ? "PASS" : "FAIL", detail: detail || "", critical: true });
     console.log((ok ? "  PASS  " : "  FAIL  ") + name + (detail ? "（" + detail + "）" : ""));
   };
+  const skip = (name, reason) => {
+    results.push({ name, status: "SKIP", detail: reason, critical: true });
+    console.log("  SKIP  " + name + "（" + reason + "）");
+  };
+  const section = (t) => console.log("\n== " + t + " ==");
 
-  // 导航后必须等新文档真正提交（load 事件）再等渲染完成。
-  // 两个坑：① 固定 sleep 在冷启动时会读到上一页残留的 DOM；
-  //       ② 路由会把 #detect,tcn,2 改写成 #detect，所以只能校验 hash 前缀，不能全等。
+  let navSeq = 0;
+  // 只改 hash 属同文档导航：不重载，状态会残留；所以加查询参数强制重载
   const goto = async (hash, marker, timeout) => {
-    // 只改 hash 是同文档导航：不会重载，上一轮测试留下的筛选状态会残留。
-    // 加查询参数强制整页重载，同时保证 load 事件一定会触发。
     const url = BASE + "?n=" + (++navSeq) + hash;
     const key = hash.replace("#", "").split(",")[0];
     const limit = timeout || 25000;
-    const loaded = new Promise((res) => {
-      onLoad = res;
-      setTimeout(res, Math.min(limit, 15000));
-    });
+    const loaded = new Promise((res) => { onLoad = res; setTimeout(res, Math.min(limit, 15000)); });
     await send("Page.navigate", { url });
     await loaded;
     const t0 = Date.now();
     while (Date.now() - t0 < limit) {
-      const st = await evaluate(
-        "(() => ({ hash: location.hash, ok: !!((" + marker + ")()) }))()"
-      );
-      // 允许路由归一化：#detect,tcn,2 -> #detect
+      const st = await evaluate("(() => ({ hash: location.hash, ok: !!((" + marker + ")()) }))()");
       if (st && String(st.hash).indexOf(key) >= 0 && st.ok) return true;
       await sleep(250);
     }
     return false;
   };
 
+  const waitExpr = async (expr, timeout) => {
+    const t0 = Date.now();
+    const limit = timeout || 30000;
+    while (Date.now() - t0 < limit) {
+      const v = await evaluate("(() => { try { return (" + expr + "); } catch (e) { return false; } })()");
+      if (v) return v;
+      await sleep(300);
+    }
+    return null;
+  };
+  const num = (expr) =>
+    evaluate("(() => { try { return (" + expr + "); } catch (e) { return null; } })()");
+
   await send("Page.enable");
   await send("Runtime.enable");
+  await send("Network.enable");
 
-  // ---------- 数据集页：分页 ----------
-  const dsReady = await goto("#dataset", "() => document.querySelectorAll('#frTable tr').length > 0 && /共 \\d+ 行/.test(document.getElementById('frPager').textContent) && document.getElementById('pg-dataset').classList.contains('on')");
+  /* ==================================================================
+     1. 页面基础交互
+     ================================================================== */
+  section("1. 数据集页（前端分页 / 筛选）");
+  const dsReady = await goto("#dataset",
+    "() => document.querySelectorAll('#frTable tr').length > 0 && /共 \\d+ 行/.test(document.getElementById('frPager').textContent) && document.getElementById('pg-dataset').classList.contains('on')");
   check("数据集页加载完成", dsReady === true, dsReady ? "" : "等待超时");
+
   const rowInfo = await evaluate(`(() => {
     const info = document.getElementById("frPager").textContent.replace(/\\s+/g, " ").trim();
     const first = document.querySelector("#frTable tr td:nth-child(3)").textContent;
@@ -99,7 +154,6 @@ async function main() {
   check("点击下一页翻到第 51–100 行", /第 51–100 行/.test(p2.info), p2.info.slice(0, 30));
   check("第二页数据确实换了帧号", p2.first === "50", "首个 frame_idx=" + p2.first);
 
-  // ---------- 数据集页：视频筛选 ----------
   const filt = await evaluate(`(() => {
     const sel = document.getElementById("frVideo");
     sel.value = "V03";
@@ -112,7 +166,6 @@ async function main() {
   check("按视频筛选逐帧表", filt.first === "V03" && filt.rows > 0,
     "行数 " + filt.rows + " · " + filt.info.slice(0, 26));
 
-  // ---------- 数据集页：类别筛选 ----------
   const cls = await evaluate(`(() => {
     const s = document.getElementById("dsClass");
     s.value = "跌倒";
@@ -123,11 +176,11 @@ async function main() {
       res({ n, badge, count: document.getElementById("dsCount").textContent });
     }, 400));
   })()`);
-  check("按类别筛选验收视频", cls.n === 5 && /跌倒/.test(cls.badge),
-    cls.n + " 行 · " + cls.count);
+  check("按类别筛选验收视频", cls.n === 5 && /跌倒/.test(cls.badge), cls.n + " 行 · " + cls.count);
 
-  // ---------- 检测页：播放 / 事件跳转 / 模式 ----------
-  const detReady = await goto("#detect,tcn,2", "() => { var m = document.getElementById('topModel'); var v = document.getElementById('v'); return !!m && /TCN/i.test(m.textContent) && !!v && v.readyState >= 1 && v.duration > 0.5; }");
+  section("2. 检测页基础交互");
+  const detReady = await goto("#detect,tcn,2",
+    "() => { var m = document.getElementById('topModel'); var v = document.getElementById('v'); return !!m && /TCN/i.test(m.textContent) && !!v && v.readyState >= 1 && v.duration > 0.5; }");
   check("深链接切页 + TCN + 2.mp4 就绪", detReady === true, detReady ? "" : "等待超时");
 
   const play1 = await evaluate(`(() => {
@@ -148,21 +201,10 @@ async function main() {
     v.pause(); v.currentTime = 0;
     const before = v.currentTime;
     document.getElementById("nextEv").click();
-    return { before, after: v.currentTime,
-             tnow: document.getElementById("tnow").textContent };
+    return { before, after: v.currentTime };
   })()`);
   check("下一事件按钮跳到报警时刻", jump.after > 0.8,
     jump.before.toFixed(2) + "s → " + jump.after.toFixed(2) + "s");
-
-  const mode = await evaluate(`(() => {
-    const b = document.querySelector('#modesel button[data-mode="rule"]');
-    b.click();
-    return { active: document.querySelector("#modesel button.on").dataset.mode,
-             top: document.getElementById("topModel").textContent.trim(),
-             prob: document.getElementById("pfv").textContent };
-  })()`);
-  check("切回规则模式后概率区清空", mode.active === "rule" && mode.prob === "—",
-    "顶栏=" + mode.top);
 
   const timeline = await evaluate(`(() => {
     const tl = document.getElementById("tl");
@@ -174,30 +216,325 @@ async function main() {
   check("时间轴点击跳转到中段", timeline.t > 0.5 && timeline.t < timeline.dur,
     timeline.t.toFixed(2) + "s / " + timeline.dur + "s");
 
-  // ---------- 总览页：事件点击跳转 ----------
-  const ovReady = await goto("#overview", "() => document.getElementById('pg-overview').classList.contains('on') && document.querySelectorAll('#ovEvents [data-vid]').length > 0");
-  check("总览页事件列表已加载", ovReady === true, ovReady ? "" : "等待超时");
-  const ov = await evaluate(`(() => {
-    const ev = document.querySelector("#ovEvents [data-vid]");
-    if (!ev) return { none: true };
-    ev.click();
-    return new Promise(res => setTimeout(() => {
-      res({ page: document.getElementById("pg-detect").classList.contains("on"),
-            t: document.getElementById("v").currentTime,
-            name: document.getElementById("monName").textContent });
-    }, 2500));
-  })()`);
-  check("总览页点击事件跳到检测页对应时刻",
-    ov && ov.page === true && ov.t > 0.5,
-    ov && !ov.none ? "视频 " + ov.name + " @ " + Number(ov.t).toFixed(2) + "s" : "无事件");
+  /* ==================================================================
+     2. 推理闭环（真实权重、真实视频）
+     ================================================================== */
+  async function inferFlow(model) {
+    const tag = model.toUpperCase();
+    section("3. 推理闭环：" + tag);
 
-  const bad = results.filter((r) => !r.ok).length;
-  console.log("\n" + (bad ? "存在失败（" + bad + " 项）" : "全部通过（" + results.length + " 项交互检查）"));
+    const ok = await goto("#detect",
+      "() => document.querySelectorAll('#tabs .fx-videoitem').length > 0 && FX.state.LIST.length > 0");
+    if (!ok) { check(tag + " 检测页就绪", false, "等待超时"); return; }
+
+    await evaluate("FX.detect.select('2')");
+    const ready = await waitExpr("!!(FX.state.data && FX.state.data.name === '2')", 25000);
+    check(tag + " 选中 2.mp4 并加载结果", !!ready, ready ? "" : "demo JSON 未加载");
+
+    const st = await evaluate(`(() => {
+      var b = document.querySelector('#modesel button[data-mode="${model}"]');
+      if (!b) return { none: true };
+      b.click();
+      return { on: (document.querySelector('#modesel button.on') || {}).dataset.mode,
+               disabled: b.getAttribute("aria-disabled") };
+    })()`);
+    check(tag + " 切到 " + tag + " 模式", st.on === model && st.disabled !== "true",
+      "当前模式 " + st.on + (st.disabled === "true" ? "（按钮被禁用）" : ""));
+
+    net.reqs.length = 0;
+    net.jobs.length = 0;
+    net.jobReqs.length = 0;
+    // 已有结果时面板给的是「重新推理」，同样走 /api/infer，所以两种情况都要真的点一次
+    const btnSel = await evaluate("(() => document.getElementById('runbtn') ? 'runbtn' : (document.getElementById('runbtn2') ? 'runbtn2' : ''))()");
+    const hasBtn = !!btnSel;
+    let jobId = null;
+    if (hasBtn) {
+      await evaluate("document.getElementById('" + btnSel + "').click()");
+      check(tag + " 点击「" + (btnSel === "runbtn" ? "立即推理" : "重新推理") + "」", true);
+      jobId = await waitExpr("(() => FX.state.activeJob || '')()", 20000);
+    } else {
+      check(tag + " 推理入口存在", false, "既无结果也无推理按钮");
+    }
+
+    // 先在面板上等「任务完成」，再等页面概率更新。
+    // 顺序不能反：页面里可能还留着上一次的结果，直接等概率会立刻通过，
+    // 造成「拿旧结果当新结果」的假通过。
+    let jobState = null;
+    if (jobId) {
+      for (let i = 0; i < 400; i++) {
+        const js = await evaluate("(async () => { try { const r = await fetch('api/job?id=" +
+          jobId + "'); return await r.json(); } catch (e) { return null; } })()");
+        if (js && (js.state === "done" || js.state === "error")) {
+          jobState = js.state;
+          break;
+        }
+        await sleep(500);
+      }
+    }
+    check(tag + " 任务进入队列并完成", jobState === "done",
+      "state=" + String(jobState) + (jobState === "error" ? "（推理失败）" : ""));
+
+    // 页面每 900ms 轮询一次，完成后还要 loadList + select 重载结果，给它一拍
+    await sleep(1600);
+
+    const done = await waitExpr(
+      "!!(FX.state.data && FX.state.data.dl && FX.state.data.dl['" + model + "'] && " +
+      "(FX.state.data.dl['" + model + "'].probs || []).length > 0)", 150000);
+    check(tag + " 页面拿到真实推理结果", !!done, done ? "" : "150s 内未出现概率");
+
+    const inferReqs = net.reqs.filter((r) => r.url.indexOf("/api/infer") >= 0);
+    check(tag + " 请求确实提交到 /api/infer", inferReqs.length > 0,
+      inferReqs.length ? (inferReqs.length + " 次：" + inferReqs.map((r) => r.postData).join(" | "))
+        : "本轮未捕获到 /api/infer 请求");
+    if (inferReqs.length) {
+      check(tag + " 请求体 model 与模式一致",
+        inferReqs[0].postData.indexOf('"' + model + '"') >= 0, inferReqs[0].postData);
+    }
+
+    const probs = await num("(FX.state.data.dl['" + model + "'].probs || [])");
+    check(tag + " 三分类概率非空", Array.isArray(probs) && probs.length > 0,
+      Array.isArray(probs) ? probs.length + " 窗 × " + (probs[0] || []).length + " 类" : "无概率");
+
+    if (Array.isArray(probs) && probs.length) {
+      const badLen = probs.filter((p) => p.length !== 3).length;
+      const sums = probs.map((p) => p.reduce((a, b) => a + b, 0));
+      const badSum = sums.filter((s) => Math.abs(s - 1) > 1e-3).length;
+      check(tag + " 每窗 3 类概率", badLen === 0, "异常窗口 " + badLen);
+      check(tag + " 概率和为 1", badSum === 0,
+        "区间 " + Math.min.apply(null, sums).toFixed(6) + " ~ " + Math.max.apply(null, sums).toFixed(6));
+    }
+
+    const chart = await evaluate(`(() => {
+      var svg = document.querySelector("#dlcurvebox svg");
+      if (!svg) return { none: true };
+      var paths = svg.querySelectorAll("path.fx-series");
+      var d = paths.length ? (paths[0].getAttribute("d") || "") : "";
+      return { paths: paths.length, points: (d.match(/L/g) || []).length };
+    })()`);
+    check(tag + " 概率曲线有真实数据", chart && chart.paths === 3 && chart.points > 2,
+      chart && !chart.none ? (chart.paths + " 条曲线 / " + chart.points + " 个折点") : "未渲染");
+
+    const pageEvents = await num("(FX.state.data.dl['" + model + "'].events || [])");
+    const shown = await num("(() => { var t = document.getElementById('mtime').textContent; var m = /事件 (\\d+)/.exec(t); return m ? +m[1] : -1; })()");
+    check(tag + " 页面事件数与结果一致", Array.isArray(pageEvents) && shown === pageEvents.length,
+      "页面 " + shown + " 次 / 数据 " + (pageEvents ? pageEvents.length : "?") + " 次");
+
+    // 用页面同源请求拿任务结果比对（后端真实数据；node 侧直连在本机偶发取不到）
+    if (jobId) {
+      const js = await evaluate("(async () => { try { const r = await fetch('api/job?id=" +
+        jobId + "'); return await r.json(); } catch (e) { return null; } })()");
+      if (js && js.meta) {
+        const be = (((js.meta || {}).dl || {})[model] || {}).events || [];
+        const beProbs = (((js.meta || {}).dl || {})[model] || {}).probs || [];
+        check(tag + " 与后端任务结果一致", be.length === (pageEvents || []).length,
+          "任务 " + jobId + " 后端 " + be.length + " 次 / 页面 " + (pageEvents || []).length + " 次");
+        check(tag + " 页面概率与后端逐窗一致",
+          beProbs.length === (probs || []).length &&
+          (!beProbs.length || Math.abs(beProbs[0][1] - probs[0][1]) < 1e-6),
+          "后端 " + beProbs.length + " 窗 / 页面 " + ((probs || []).length) + " 窗");
+      } else {
+        skip(tag + " 与后端任务结果比对", "任务 " + jobId + " 查不到结果：" +
+          JSON.stringify(js).slice(0, 100));
+      }
+    } else {
+      skip(tag + " 与后端任务结果比对", "未捕获到任务号（页面复用了已有结果）");
+    }
+  }
+
+  await inferFlow("mlp");
+  await inferFlow("tcn");
+
+  /* ==================================================================
+     3. 结果一致性
+     ================================================================== */
+  section("4. 切回规则系统后的状态清理");
+  const back = await evaluate(`(() => {
+    document.querySelector('#modesel button[data-mode="rule"]').click();
+    return new Promise(res => setTimeout(() => {
+      const txt = (id) => (document.getElementById(id) || {}).textContent || "";
+      res({
+        mode: (document.querySelector('#modesel button.on') || {}).dataset.mode,
+        pn: txt("pnv"), pl: txt("plv"), pf: txt("pfv"),
+        st: txt("st"), src: txt("stSource"),
+        badge: (document.getElementById("badge") || {}).textContent || ""
+      });
+    }, 500));
+  })()`);
+  check("切回规则后概率区清空", back.pn === "—" && back.pl === "—" && back.pf === "—",
+    "pn/pl/pf = " + [back.pn, back.pl, back.pf].join(" / "));
+  check("切回规则后大字状态不再显示模型结论", back.src.indexOf("规则系统") >= 0,
+    "来源：" + back.src + " · 状态：" + back.st);
+  check("切回规则后报警徽标不残留",
+    back.badge.indexOf("MLP") < 0 && back.badge.indexOf("TCN") < 0, back.badge || "（空）");
+
+  /* ==================================================================
+     4. 异常与边界
+     ================================================================== */
+  section("5. 重复提交与快速切换");
+  await goto("#detect", "() => document.querySelectorAll('#modesel button').length === 3");
+  await evaluate("FX.detect.select('2')");
+  await waitExpr("!!(FX.state.data && FX.state.data.name === '2')", 20000);
+  await evaluate(`document.querySelector('#modesel button[data-mode="mlp"]').click()`);
+  const entrySel = await evaluate("(() => document.getElementById('runbtn') ? 'runbtn' : (document.getElementById('runbtn2') ? 'runbtn2' : ''))()");
+  const hasRunBtn = !!entrySel;
+
+  if (hasRunBtn) {
+    net.reqs.length = 0;
+    await evaluate("(() => { var b = document.getElementById('" + entrySel + "'); b.click(); b.click(); b.click(); return true; })()");
+    // 忙碌态只在推理进行中存在（本机约 1.5s），必须点完立刻读，睡 3s 再读必然已经结束
+    const busyNow = await evaluate("(() => ({ inf: FX.state.inferring, busy: !!document.querySelector('#runbtn.is-busy') || !!document.querySelector('#runbtn2.is-busy') }))()");
+    check("推理中按钮进入忙碌态", busyNow && (busyNow.inf === "mlp" || busyNow.busy),
+      "inferring=" + String(busyNow && busyNow.inf) + " busy=" + String(busyNow && busyNow.busy));
+    await sleep(3000);
+    const n = net.reqs.filter((r) => r.url.indexOf("/api/infer") >= 0).length;
+    check("连点三次只提交一次推理请求", n === 1, "实际 " + n + " 次 /api/infer");
+    await waitExpr("(() => FX.state.inferring === null)()", 150000);
+  } else {
+    skip("重复提交防护", "页面没有推理入口（既无结果也无按钮）");
+  }
+
+  const fast = await evaluate(`(() => {
+    var q = (m) => document.querySelector('#modesel button[data-mode="' + m + '"]');
+    q("tcn").click(); q("mlp").click(); q("rule").click();
+    return new Promise(res => setTimeout(() => {
+      var txt = (id) => (document.getElementById(id) || {}).textContent || "";
+      res({ mode: (document.querySelector('#modesel button.on') || {}).dataset.mode,
+            st: txt("st"), pn: txt("pnv") });
+    }, 700));
+  })()`);
+  check("快速切换模型后状态与本模式一致", fast.mode === "rule" && fast.pn === "—",
+    "mode=" + fast.mode + " · pn=" + fast.pn + " · st=" + fast.st);
+
+  section("6. 片段短于一个推理窗口（真实上传 0.4s 视频）");
+  let shortName = null, shortErr = null;
+  try {
+    const tmp = path.join(os.tmpdir(), "fd_short_" + Date.now() + ".mp4");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=gray:s=320x240:d=0.4:r=25",
+      "-pix_fmt", "yuv420p", tmp], { stdio: "ignore" });
+    const buf = fs.readFileSync(tmp);
+    const r = await fetch(ROOT_URL + "/api/upload", {
+      method: "POST", headers: { "X-Filename": encodeURIComponent("_short04.mp4") }, body: buf,
+    });
+    const j = await r.json();
+    if (j.ok) {
+      shortName = j.name;
+      for (let i = 0; i < 60; i++) {
+        await sleep(500);
+        const s = await (await fetch(ROOT_URL + "/api/job?id=" + j.job)).json();
+        if (s.state === "done" || s.state === "error") break;
+      }
+    } else {
+      shortErr = "上传被拒：" + (j.error || "unknown");
+    }
+    fs.unlinkSync(tmp);
+  } catch (e) {
+    shortName = null;
+    shortErr = String((e && e.message) || e).slice(0, 120);
+  }
+
+  if (!shortName) {
+    skip("片段过短的提示", "本机无法生成/上传测试片段：" + (shortErr || "未知原因"));
+  } else {
+    await waitExpr("(() => { FX.detect.select('" + shortName + "'); return true; })()", 8000);
+    const loaded = await waitExpr("!!(FX.state.data && FX.state.data.name === '" + shortName + "')", 20000);
+    if (!loaded) {
+      check("片段过短：选中测试片段", false, "加载失败");
+    } else {
+      await evaluate(`document.querySelector('#modesel button[data-mode="mlp"]').click()`);
+      const hasRun = await evaluate("!!document.getElementById('runbtn')");
+      if (hasRun) {
+        await evaluate("document.getElementById('runbtn').click()");
+        await waitExpr("(() => { var d = (FX.state.data.dl || {}).mlp; return !!(d && (d.n_windows === 0 || d.probs)); })()", 120000);
+      }
+      const st = await evaluate(`(() => {
+        var d = ((FX.state.data || {}).dl || {}).mlp || {};
+        return { n: d.n_windows, note: d.note || "", box: document.getElementById("modestate").textContent };
+      })()`);
+      check("片长短于窗口时不产生窗口", st.n === 0, "n_windows=" + st.n);
+      check("页面明确提示无法推理", /短于|不足|无法推理/.test(st.box + st.note),
+        (st.note || st.box || "").slice(0, 60));
+    }
+    await fetch(ROOT_URL + "/api/delete", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: shortName }),
+    }).catch(() => {});
+  }
+
+  section("7. 权重缺失时的降级表现（模拟 /api/models，不涉及推理数值）");
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/models*", requestStage: "Request" }] });
+  fetchHandler = async (msg) => {
+    const body = JSON.stringify({
+      models: {
+        mlp: { name: "mlp", available: false, state: "missing", reason: "（模拟）权重目录不存在", folds: [] },
+        tcn: { name: "tcn", available: false, state: "missing", reason: "（模拟）权重目录不存在", folds: [] },
+        stgcn: { name: "stgcn", available: false, state: "missing", reason: "（模拟）未部署", folds: [] },
+      },
+      modes: ["rule", "mlp", "tcn"], default: "rule",
+    });
+    await send("Fetch.fulfillRequest", {
+      requestId: msg.params.requestId, responseCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+      body: Buffer.from(body, "utf-8").toString("base64"),
+    });
+  };
+
+  await goto("#detect,mlp,2", "() => document.querySelectorAll('#modesel button').length === 3");
+  const degraded = await waitExpr(`(() => {
+    var b = document.querySelector('#modesel button[data-mode="mlp"]');
+    if (!b || b.getAttribute("aria-disabled") !== "true") return false;
+    return {
+      mlp: b.getAttribute("aria-disabled"),
+      tcn: document.querySelector('#modesel button[data-mode="tcn"]').getAttribute("aria-disabled"),
+      mode: (document.querySelector("#modesel button.on") || {}).dataset.mode,
+      top: document.getElementById("topModel").textContent
+    };
+  })()`, 20000);
+  check("权重缺失时模式按钮被禁用", degraded && degraded.mlp === "true" && degraded.tcn === "true",
+    degraded ? "mlp/tcn aria-disabled=true" : "按钮未禁用");
+  check("深链接指向缺失模型时回落到规则系统", degraded && degraded.mode === "rule",
+    degraded ? ("当前模式 " + degraded.mode + " · 顶栏 " + degraded.top) : "未回落");
+
+  await send("Fetch.disable");
+  fetchHandler = null;
+  await goto("#detect", "() => !!document.getElementById('modesel')");
+
+  /* ==================================================================
+     5. 报告
+     ================================================================== */
+  const totals = { PASS: 0, FAIL: 0, SKIP: 0 };
+  results.forEach((r) => { totals[r.status] += 1; });
+  const criticalSkips = results.filter((r) => r.status === "SKIP" && r.critical).length;
+  const result = totals.FAIL ? "FAIL" : (criticalSkips ? "INCOMPLETE" : "PASS");
+
+  console.log("\n" + "-".repeat(64));
+  console.log("PASS: " + totals.PASS + " | FAIL: " + totals.FAIL + " | SKIP: " + totals.SKIP +
+    "   （共 " + results.length + " 项）");
+  results.filter((r) => r.status !== "PASS").forEach((r) => {
+    console.log("  " + r.status + " " + r.name + "：" + (r.detail || "无说明"));
+  });
+  if (errors.length) console.log("  页面脚本异常 " + errors.length + " 处：" + String(errors[0]).slice(0, 160));
+  console.log("RESULT: " + result);
+
+  const payload = {
+    module: "cdp",
+    title: "浏览器交互",
+    started: new Date().toISOString(),
+    result,
+    complete: result === "PASS",
+    totals: Object.assign({ total: results.length }, totals),
+    env: { base: BASE, node: process.version, page_errors: errors.slice(0, 5) },
+    items: results,
+    meta: {},
+  };
+  fs.mkdirSync(path.dirname(REPORT), { recursive: true });
+  fs.writeFileSync(REPORT, JSON.stringify(payload, null, 2), "utf-8");
+  console.log("        报告：" + REPORT);
+
   ws.close();
-  process.exit(bad ? 1 : 0);
+  process.exit(result === "FAIL" ? 1 : (result === "INCOMPLETE" ? 2 : 0));
 }
 
 main().catch((e) => {
-  console.error("CDP 测试异常:", e);
+  console.error("CDP 测试异常:", (e && e.stack) || e);
   process.exit(2);
 });

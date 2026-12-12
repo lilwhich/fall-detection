@@ -51,6 +51,7 @@
     MODE: "rule",      // rule | mlp | tcn
     activeJob: null,
     pollTimer: null,
+    inferring: null,    // 正在提交/运行的模型名，防止重复提交
     modelStat: null,
     acceptance: null,
     experiments: null,
