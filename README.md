@@ -606,12 +606,12 @@ $P tests/test_frontend.py                                     # 66 项（UI 契�
 # 另开一个终端
 msedge --headless=new --remote-debugging-port=9333 \
        --user-data-dir=/tmp/cdpprof about:blank &
-node tests/cdp_interactions.js                                # 11 项交互检查
+node tests/cdp_interactions.js                                # 14 项交互检查
 ```
 
 覆盖：逐帧表首屏 50 行与翻页、按视频/类别筛选、播放按钮、上一/下一事件跳转、
-模式切换后概率区清空、时间轴点击跳转、总览页事件点击跳转。这层测的不是"元素存在"，
-而是"点下去真的动了"。
+模式切换后概率区清空、时间轴点击跳转、总览页事件点击跳转。这层测的不是「元素存在」，
+而是「点下去真的动了」。脚本用 `FD_BASE=...` 可指向任意端口，交付包解压后同样跑过一遍。
 
 > `--cv outer` 仍保留，用于复现历史结果；新实验一律用 `--cv nested`（默认值）。
 > 不加 `--cv` 时目录名里会带 `nested`，与历史 `outer` 结果天然分开，不会互相覆盖。
@@ -630,7 +630,7 @@ node tests/cdp_interactions.js                                # 11 项交互检�
 | 公开数据集 | URFD 70 段全量 | 检出 29/30 = 96.7%，ADL 误报 16/40 = 40.0% |
 | 界面分辨率 | 1920×1080 / 1440×900 / 1366×768 / 1280×720 / 900 窄窗 | 均无横向溢出；≤1023px 侧边栏收为抽屉，检测页转单列 |
 | 前端契约 | 86 个 DOM id 引用 / 14 条接口路由 / 66 项断言 | 全部通过（`tests/test_frontend.py`） |
-| 真实点击 | 翻页 / 筛选 / 播放 / 事件跳转 / 时间轴 / 模式切换 | 11 项全部生效（`tests/cdp_interactions.js`，CDP 驱动无头 Edge） |
+| 真实点击 | 翻页 / 筛选 / 播放 / 事件跳转 / 时间轴 / 模式切换 | 14 项全部生效（`tests/cdp_interactions.js`，CDP 驱动无头 Edge；交付包内复跑同样全通过） |
 
 ---
 
