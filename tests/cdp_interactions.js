@@ -1,7 +1,9 @@
 // 用 CDP 驱动无头 Edge，验证真实点击行为（分页 / 播放 / 事件跳转 / 筛选）
-// node cdp_test.js
-const BASE = "http://127.0.0.1:8765/demo.html";
-const CDP = "http://127.0.0.1:9333";
+// 用法：node tests/cdp_interactions.js
+//   可选环境变量：FD_BASE（页面基址，默认 http://127.0.0.1:8765/demo.html）
+//                 FD_CDP （调试端口，默认 http://127.0.0.1:9333）
+const BASE = process.env.FD_BASE || "http://127.0.0.1:8765/demo.html";
+const CDP = process.env.FD_CDP || "http://127.0.0.1:9333";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -11,9 +13,11 @@ async function main() {
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   let id = 0;
   const pending = new Map();
+  let onLoad = null;
 
   ws.addEventListener("message", (ev) => {
     const msg = JSON.parse(ev.data);
+    if (msg.method === "Page.loadEventFired" && onLoad) { onLoad(); onLoad = null; }
     if (msg.id && pending.has(msg.id)) {
       pending.get(msg.id)(msg);
       pending.delete(msg.id);
@@ -39,17 +43,45 @@ async function main() {
   };
 
   const results = [];
+  let navSeq = 0;
   const check = (name, ok, detail) => {
     results.push({ name, ok, detail });
     console.log((ok ? "  PASS  " : "  FAIL  ") + name + (detail ? "（" + detail + "）" : ""));
+  };
+
+  // 导航后必须等新文档真正提交（load 事件）再等渲染完成。
+  // 两个坑：① 固定 sleep 在冷启动时会读到上一页残留的 DOM；
+  //       ② 路由会把 #detect,tcn,2 改写成 #detect，所以只能校验 hash 前缀，不能全等。
+  const goto = async (hash, marker, timeout) => {
+    // 只改 hash 是同文档导航：不会重载，上一轮测试留下的筛选状态会残留。
+    // 加查询参数强制整页重载，同时保证 load 事件一定会触发。
+    const url = BASE + "?n=" + (++navSeq) + hash;
+    const key = hash.replace("#", "").split(",")[0];
+    const limit = timeout || 25000;
+    const loaded = new Promise((res) => {
+      onLoad = res;
+      setTimeout(res, Math.min(limit, 15000));
+    });
+    await send("Page.navigate", { url });
+    await loaded;
+    const t0 = Date.now();
+    while (Date.now() - t0 < limit) {
+      const st = await evaluate(
+        "(() => ({ hash: location.hash, ok: !!((" + marker + ")()) }))()"
+      );
+      // 允许路由归一化：#detect,tcn,2 -> #detect
+      if (st && String(st.hash).indexOf(key) >= 0 && st.ok) return true;
+      await sleep(250);
+    }
+    return false;
   };
 
   await send("Page.enable");
   await send("Runtime.enable");
 
   // ---------- 数据集页：分页 ----------
-  await send("Page.navigate", { url: BASE + "#dataset" });
-  await sleep(3500);
+  const dsReady = await goto("#dataset", "() => document.querySelectorAll('#frTable tr').length > 0 && /共 \\d+ 行/.test(document.getElementById('frPager').textContent) && document.getElementById('pg-dataset').classList.contains('on')");
+  check("数据集页加载完成", dsReady === true, dsReady ? "" : "等待超时");
   const rowInfo = await evaluate(`(() => {
     const info = document.getElementById("frPager").textContent.replace(/\\s+/g, " ").trim();
     const first = document.querySelector("#frTable tr td:nth-child(3)").textContent;
@@ -95,8 +127,8 @@ async function main() {
     cls.n + " 行 · " + cls.count);
 
   // ---------- 检测页：播放 / 事件跳转 / 模式 ----------
-  await send("Page.navigate", { url: BASE + "#detect,tcn,2" });
-  await sleep(4000);
+  const detReady = await goto("#detect,tcn,2", "() => { var m = document.getElementById('topModel'); var v = document.getElementById('v'); return !!m && /TCN/i.test(m.textContent) && !!v && v.readyState >= 1 && v.duration > 0.5; }");
+  check("深链接切页 + TCN + 2.mp4 就绪", detReady === true, detReady ? "" : "等待超时");
 
   const play1 = await evaluate(`(() => {
     const v = document.getElementById("v");
@@ -143,8 +175,8 @@ async function main() {
     timeline.t.toFixed(2) + "s / " + timeline.dur + "s");
 
   // ---------- 总览页：事件点击跳转 ----------
-  await send("Page.navigate", { url: BASE + "#overview" });
-  await sleep(3000);
+  const ovReady = await goto("#overview", "() => document.getElementById('pg-overview').classList.contains('on') && document.querySelectorAll('#ovEvents [data-vid]').length > 0");
+  check("总览页事件列表已加载", ovReady === true, ovReady ? "" : "等待超时");
   const ov = await evaluate(`(() => {
     const ev = document.querySelector("#ovEvents [data-vid]");
     if (!ev) return { none: true };
