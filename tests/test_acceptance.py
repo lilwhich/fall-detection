@@ -163,8 +163,10 @@ def main():
         for sub in ("mlp", "tcn"):
             d, cks, norms = weight_files(sub, set_name)
             tag = "%s/%s" % (set_name, sub.upper())
+            # nested 是交付必需的权重集；outer 只用于复现历史结果，缺失属于可选缺项
+            crit = (set_name == "models_nested")
             if not os.path.isdir(d):
-                H.skip(tag, "目录不存在（%s）" % d)
+                H.skip(tag, "目录不存在（%s）" % d, critical=crit)
                 continue
             mj = os.path.join(d, "metrics.json")
             if os.path.isfile(mj):
@@ -180,15 +182,16 @@ def main():
                       "%s metrics.json 含真实指标（overall.macro_f1=%s）"
                       % (tag, (m.get("overall") or {}).get("macro_f1")))
             else:
-                H.skip(tag + " metrics.json", "文件不存在")
+                H.skip(tag + " metrics.json", "文件不存在", critical=crit)
             oof = os.path.join(d, "oof.csv")
             if os.path.isfile(oof):
                 check(len(load(os.path.join(set_name, sub, "oof.csv"))) == 152,
                       "%s OOF 行数 152" % tag)
             else:
-                H.skip(tag + " oof.csv", "文件不存在")
+                H.skip(tag + " oof.csv", "文件不存在", critical=crit)
             if not cks:
-                H.skip(tag + " 权重文件", "仓库不含权重（.pt 未入库，需从 Release 下载）")
+                H.skip(tag + " 权重文件", "仓库不含权重（.pt 未入库，需从 Release 下载）",
+                       critical=crit)
             else:
                 check(len(cks) == 5 and len(norms) == 5,
                       "%s 有 5 折权重与 5 组归一化参数" % tag)
