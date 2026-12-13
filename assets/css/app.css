@@ -50,10 +50,42 @@
   /* 形状与层次 */
   --fx-r: 8px;
   --fx-r-sm: 6px;
+  --fx-r-md: 10px;   /* 浮层 / 条形容器；此前被 .fx-libbar、.fx-pick-pop 引用却未定义，圆角一直是 0 */
   --fx-r-xs: 3px;
   --fx-shadow-1: 0 1px 2px rgba(16, 30, 54, .05);
   --fx-shadow-2: 0 2px 6px rgba(16, 30, 54, .07), 0 1px 2px rgba(16, 30, 54, .05);
   --fx-shadow-3: 0 12px 32px rgba(16, 30, 54, .14);
+
+  /* 控件尺度：所有按钮 / 输入 / 选择器共用一套高度与圆角，
+     避免「同一行控件高度不一致」这类低级问题 */
+  --fx-ctl-h-lg: 40px;     /* 页面主操作 */
+  --fx-ctl-h: 36px;        /* 默认（顶栏、卡片头、工具栏） */
+  --fx-ctl-h-sm: 32px;     /* 表格内、紧凑工具条 */
+  --fx-ctl-r: 8px;
+  --fx-ctl-r-sm: 6px;
+  --fx-ctl-pad: 14px;
+  --fx-ctl-pad-sm: 10px;
+  --fx-ctl-fs: 13px;       /* 控件正文（与页面正文同档，不再有 12.5 这种半档） */
+  --fx-ctl-fs-sm: 12px;    /* 紧凑控件 */
+  --fx-ctl-icon: 16px;     /* 控件内图标，只有 16 / 14 两档 */
+  --fx-ctl-icon-sm: 14px;
+
+  /* 分段控件：整体略大、内部选项略小，靠 3px 内衬形成嵌套 */
+  --fx-seg-pad: 3px;
+  --fx-seg-r: 10px;
+  --fx-seg-r-in: 7px;
+  --fx-seg-h: 28px;        /* 28 + 3*2 + 1*2 = 36，与同级按钮同高 */
+  --fx-seg-h-lg: 32px;     /* 32 + 3*2 + 1*2 = 40 */
+
+  /* 交互反馈：统一时长与曲线，hover 不再各自抖动 */
+  --fx-ease: cubic-bezier(.2, .65, .35, 1);
+  --fx-t-fast: 120ms;
+  --fx-t-mid: 180ms;
+  --fx-brand-hi: #1b5fae;
+  --fx-brand-lo: #154c8c;
+  --fx-ring: 0 0 0 3px rgba(32, 107, 196, .16);
+  --fx-ctl-shadow: 0 1px 1.5px rgba(16, 30, 54, .06);
+  --fx-ctl-press: inset 0 1px 2px rgba(16, 30, 54, .13);
 
   /* 间距刻度（4 的倍数） */
   --fx-s1: 4px;  --fx-s2: 8px;  --fx-s3: 12px; --fx-s4: 16px;
@@ -101,9 +133,14 @@ body.fx-app {
 .fx-app *, .fx-app *::before, .fx-app *::after { box-sizing: border-box; }
 
 .fx-app h1, .fx-app h2, .fx-app h3, .fx-app h4, .fx-app p, .fx-app ul { margin: 0; }
-.fx-app button { font: inherit; color: inherit; }
-.fx-app a { color: var(--fx-brand); text-decoration: none; }
-.fx-app a:hover { text-decoration: underline; }
+/* 重置用 :where() 归零特异性：否则 `.fx-app button` 的 font 简写会盖掉
+   `.fx-btn` 的 font-size，导致同为 fx-btn-sm 的 <button> 是 13px、<a> 是 12px
+   （实测过），一排按钮三种字号。控件类的字号统一由 --_fs 决定。 */
+:where(.fx-app) button { font: inherit; color: inherit; }
+/* 链接的默认色同样是零特异性：<a class="fx-btn"> 的下载按钮不应该被染成蓝色
+   （蓝字=可点链接，会跟主操作抢注意力），颜色交给控件类自己决定。 */
+:where(.fx-app) a { color: var(--fx-brand); text-decoration: none; }
+:where(.fx-app) a:hover { text-decoration: underline; }
 .fx-app code {
   font-family: var(--fx-font-mono);
   font-size: .92em;
@@ -123,8 +160,8 @@ body.fx-app {
 .fx-hidden { display: none !important; }
 .fx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.fx-ico { width: 16px; height: 16px; stroke-width: 1.9; }
-.fx-ico-sm { width: 14px; height: 14px; stroke-width: 2; }
+.fx-ico { width: var(--fx-ctl-icon); height: var(--fx-ctl-icon); stroke-width: 1.9; }
+.fx-ico-sm { width: var(--fx-ctl-icon-sm); height: var(--fx-ctl-icon-sm); stroke-width: 2; }
 
 /* ---------------------------------------------------------------- 应用骨架 */
 .fx-shell {
@@ -197,12 +234,12 @@ body.fx-collapsed .fx-shell { grid-template-columns: var(--fx-side-w-collapsed) 
   content: ""; position: absolute; left: -8px; top: 7px; bottom: 7px;
   width: 3px; border-radius: 0 3px 3px 0; background: var(--fx-brand);
 }
-.fx-nav-item .fx-ico { width: 17px; height: 17px; }
+.fx-nav-item .fx-ico { color: currentColor; } /* 图标尺寸统一走 --fx-ctl-icon，不再单独 17px */
 .fx-nav-item .fx-nav-label { overflow: hidden; text-overflow: ellipsis; }
 .fx-nav-item .fx-nav-badge {
   margin-left: auto; font-size: var(--fx-fs-micro); font-weight: 600;
   color: var(--fx-ink-3); background: var(--fx-surface-3);
-  border: 1px solid var(--fx-line); border-radius: 10px; padding: 0 6px; line-height: 16px;
+  border: 1px solid var(--fx-line); border-radius: 5px; padding: 0 5px; line-height: 16px;
 }
 .fx-nav-item.on .fx-nav-badge { color: var(--fx-brand-ink); background: #fff; border-color: var(--fx-brand-line); }
 
@@ -239,21 +276,34 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-top-title span { font-size: var(--fx-fs-sm); color: var(--fx-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
+/* 状态 Chip：纯展示，不可点。刻意与按钮区分——无阴影、无 hover 变化、
+   圆角用 6px 而非胶囊，避免被误认为「可点击的按钮」 */
 .fx-chip {
   display: inline-flex; align-items: center; gap: 6px;
-  height: 26px; padding: 0 9px;
+  height: 28px; padding: 0 10px;
   border: 1px solid var(--fx-line);
-  border-radius: 14px;
-  background: var(--fx-surface);
-  font-size: var(--fx-fs-xs);
+  border-radius: var(--fx-ctl-r-sm);
+  background: var(--fx-surface-2);
+  font-size: var(--fx-ctl-fs-sm);
   color: var(--fx-ink-2);
-  white-space: nowrap;
+  white-space: nowrap; cursor: default; user-select: none;
 }
 .fx-chip b { font-weight: 600; color: var(--fx-ink); }
 .fx-chip .fx-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--fx-idle); }
 .fx-chip.is-ok .fx-dot { background: var(--fx-ok); box-shadow: 0 0 0 3px rgba(18, 135, 74, .12); }
+.fx-chip.is-ok b { color: var(--fx-ok); }
 .fx-chip.is-bad .fx-dot { background: var(--fx-fall); box-shadow: 0 0 0 3px rgba(194, 42, 42, .12); }
+.fx-chip.is-bad b { color: var(--fx-fall); }
+/* 带底色的 chip 只用于「当前生效状态」，仍保持不可点语义 */
 .fx-chip.is-brand { background: var(--fx-brand-soft); border-color: var(--fx-brand-line); color: var(--fx-brand-ink); }
+.fx-chip.is-brand b { color: var(--fx-brand-ink); }
+/* 纯文字标签：只读信息（CPU、当前算法），去掉边框与底色，避免与操作按钮混淆 */
+.fx-chip.is-plain {
+  background: transparent; border-color: transparent;
+  padding: 0 2px; color: var(--fx-ink-3);
+}
+.fx-chip.is-plain b { color: var(--fx-ink-2); font-weight: 600; }
+.fx-chip.is-plain .fx-ico { color: var(--fx-ink-4); }
 
 .fx-content { padding: 18px 20px 44px; width: 100%; max-width: 1720px; }
 
@@ -262,74 +312,200 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-page.on { display: block; animation: fx-fade .16s ease; }
 @keyframes fx-fade { from { opacity: .35; } to { opacity: 1; } }
 
-/* ---------------------------------------------------------------- 按钮 */
+/* ---------------------------------------------------------------- 按钮
+   四种语义：primary（页面主操作，一屏内最多一个）/ secondary（默认）/
+   ghost（行内次要操作）/ danger（破坏性操作）。
+   尺寸与输入框共用 --fx-ctl-h 系列，保证同一行控件高度一致。
+   ------------------------------------------------------------------ */
 .fx-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 30px; padding: 0 11px;
+  --_h: var(--fx-ctl-h);
+  --_px: var(--fx-ctl-pad);
+  --_fs: var(--fx-ctl-fs);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: var(--_h); padding: 0 var(--_px);
   border: 1px solid var(--fx-line-2);
-  border-radius: var(--fx-r-sm);
+  border-radius: var(--fx-ctl-r);
   background: var(--fx-surface);
   color: var(--fx-ink);
-  font-size: var(--fx-fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background .12s, border-color .12s, box-shadow .12s;
+  font-size: var(--_fs); font-weight: 500; line-height: 1;
+  cursor: pointer; white-space: nowrap; text-decoration: none;
+  box-shadow: var(--fx-ctl-shadow);
+  transition: background var(--fx-t-fast) var(--fx-ease),
+              border-color var(--fx-t-fast) var(--fx-ease),
+              color var(--fx-t-fast) var(--fx-ease),
+              box-shadow var(--fx-t-fast) var(--fx-ease),
+              transform 90ms var(--fx-ease);
 }
-.fx-btn:hover { background: var(--fx-surface-3); border-color: var(--fx-line-3); }
-.fx-btn:active { background: #eef1f5; }
-.fx-btn:focus-visible { outline: 2px solid var(--fx-brand); outline-offset: 1px; }
-.fx-btn[disabled] { opacity: .5; cursor: not-allowed; background: var(--fx-surface-3); }
-.fx-btn.is-primary { background: var(--fx-brand); border-color: var(--fx-brand); color: #fff; font-weight: 600; }
-.fx-btn.is-primary:hover { background: var(--fx-brand-ink); border-color: var(--fx-brand-ink); }
-.fx-btn.is-danger { color: var(--fx-fall); border-color: #eec6c6; background: #fff; }
-.fx-btn.is-danger:hover { background: var(--fx-fall-soft); }
-.fx-btn.is-ghost { border-color: transparent; background: transparent; color: var(--fx-ink-2); }
-.fx-btn.is-ghost:hover { background: var(--fx-surface-3); color: var(--fx-ink); }
-.fx-btn-sm { height: 26px; padding: 0 8px; font-size: var(--fx-fs-xs); }
-.fx-btn-lg { height: 34px; padding: 0 14px; font-size: var(--fx-fs-body); }
+.fx-btn:hover { background: #f7f9fc; border-color: var(--fx-line-3); color: var(--fx-ink); text-decoration: none; }
+.fx-btn:active { background: #eef2f7; box-shadow: var(--fx-ctl-press); transform: scale(.985); }
+.fx-btn:focus-visible { outline: 2px solid var(--fx-brand); outline-offset: 2px; }
+.fx-btn .fx-ico { flex: none; }
 
+/* 主操作：蓝底白字，只给「添加视频 / 立即推理 / 开始扫描」这类动作 */
+.fx-btn.is-primary {
+  background: var(--fx-brand); border-color: var(--fx-brand); color: #fff; font-weight: 600;
+  box-shadow: 0 1px 2px rgba(32, 107, 196, .26);
+}
+.fx-btn.is-primary:hover { background: var(--fx-brand-hi); border-color: var(--fx-brand-hi); color: #fff; }
+.fx-btn.is-primary:active { background: var(--fx-brand-lo); border-color: var(--fx-brand-lo); box-shadow: var(--fx-ctl-press); }
+
+/* 次要操作：透明底 + hover 浮出浅灰，仍能看出「可点」 */
+.fx-btn.is-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--fx-ink-2); }
+.fx-btn.is-ghost:hover { background: var(--fx-surface-3); border-color: transparent; color: var(--fx-ink); }
+.fx-btn.is-ghost:active { background: #e9eef5; box-shadow: none; }
+
+/* 破坏性操作：不用主色，也不与普通按钮同形 */
+.fx-btn.is-danger { background: var(--fx-surface); border-color: #efcbcb; color: var(--fx-fall); }
+.fx-btn.is-danger:hover { background: var(--fx-fall-soft); border-color: #e3b0b0; color: #a52424; }
+.fx-btn.is-danger:active { background: #f7dcdc; }
+
+/* 尺寸 */
+.fx-btn-sm { --_h: var(--fx-ctl-h-sm); --_px: var(--fx-ctl-pad-sm); --_fs: var(--fx-ctl-fs-sm); gap: 6px; }
+.fx-btn-lg { --_h: var(--fx-ctl-h-lg); --_px: 18px; --_fs: var(--fx-ctl-fs); gap: 8px; }
+
+/* 纯图标按钮：点击区不小于 36px，图标居中 */
 .fx-icon-btn {
-  width: 30px; height: 30px; display: grid; place-items: center;
-  border: 1px solid transparent; border-radius: var(--fx-r-sm);
+  width: var(--fx-ctl-h); height: var(--fx-ctl-h); flex: none;
+  display: inline-grid; place-items: center;
+  border: 1px solid transparent; border-radius: var(--fx-ctl-r);
   background: transparent; color: var(--fx-ink-2); cursor: pointer;
+  transition: background var(--fx-t-fast) var(--fx-ease),
+              color var(--fx-t-fast) var(--fx-ease),
+              border-color var(--fx-t-fast) var(--fx-ease);
 }
 .fx-icon-btn:hover { background: var(--fx-surface-3); color: var(--fx-ink); }
+.fx-icon-btn:active { background: #e9eef5; }
+.fx-icon-btn:focus-visible { outline: 2px solid var(--fx-brand); outline-offset: 2px; }
+.fx-icon-btn[disabled] { color: var(--fx-ink-4); background: transparent; cursor: not-allowed; }
+.fx-icon-btn-sm { width: var(--fx-ctl-h-sm); height: var(--fx-ctl-h-sm); }
 
-/* 分段控件（检测模式 / 视图切换） */
-.fx-seg {
-  display: inline-flex; padding: 2px; gap: 2px;
-  background: var(--fx-surface-3);
-  border: 1px solid var(--fx-line);
-  border-radius: var(--fx-r-sm);
-}
-.fx-seg button {
-  height: 26px; padding: 0 12px;
-  border: 0; border-radius: 4px;
-  background: transparent; color: var(--fx-ink-2);
-  font-size: var(--fx-fs-sm); font-weight: 500; cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 6px;
-}
-.fx-seg button:hover:not([disabled]) { color: var(--fx-ink); }
-.fx-seg button.on { background: var(--fx-surface); color: var(--fx-brand-ink); box-shadow: var(--fx-shadow-1); font-weight: 600; }
-.fx-seg button[disabled] { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
-/* 权重缺失：不是 disabled 属性（仍需点击给出原因），用 aria-disabled 标记 */
-.fx-seg button.is-missing {
-  opacity: .45; cursor: not-allowed; text-decoration: line-through;
-  position: relative;
-}
-.fx-seg button.is-missing::after {
-  content: ""; position: absolute; right: 3px; top: 3px;
-  width: 5px; height: 5px; border-radius: 50%; background: var(--fx-fall);
-}
-.fx-btn.is-busy { position: relative; color: transparent; pointer-events: none; }
+/* 异步中：保留原宽度（文字用透明色占位），不因 loading 抖动布局 */
+.fx-btn.is-busy { position: relative; color: transparent !important; pointer-events: none; }
+.fx-btn.is-busy .fx-ico { visibility: hidden; }
 .fx-btn.is-busy::after {
-  content: ""; position: absolute; width: 12px; height: 12px;
-  left: 50%; top: 50%; margin: -7px 0 0 -7px;
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 14px; height: 14px; margin: -8px 0 0 -7px;
   border: 2px solid currentColor; border-right-color: transparent;
   border-radius: 50%; color: var(--fx-brand); animation: fx-spin .8s linear infinite;
 }
+.fx-btn.is-primary.is-busy::after { color: #fff; }
+
+/* 深色监控区内的控件：暗底、亮边、hover 提亮，不用浅色描边 */
+.fx-monitor .fx-btn, .fx-btn.is-mon {
+  background: var(--fx-mon-3); border-color: #2a3d50; color: var(--fx-mon-ink); box-shadow: none;
+}
+.fx-monitor .fx-btn:hover, .fx-btn.is-mon:hover {
+  background: #1e2e3d; border-color: #3b556e; color: #e8f0f9;
+}
+.fx-monitor .fx-btn:active, .fx-btn.is-mon:active {
+  background: #101a26; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4);
+}
+.fx-monitor .fx-btn:focus-visible, .fx-btn.is-mon:focus-visible { outline-color: #6ea8e0; }
+.fx-btn.is-mon-primary {
+  background: var(--fx-brand); border-color: var(--fx-brand); color: #fff; font-weight: 600;
+}
+.fx-btn.is-mon-primary:hover { background: var(--fx-brand-hi); border-color: var(--fx-brand-hi); color: #fff; }
+.fx-btn.is-mon-primary:active { background: var(--fx-brand-lo); }
+
+/* ---- 状态位放在所有变体之后 ----------------------------------------
+   Disabled 必须压过 is-primary / is-ghost / is-danger / is-mon，否则
+   `.fx-btn.is-ghost` 的透明底会把 disabled 的灰底盖掉（曾如此，分页首/末页
+   看起来跟可点的一模一样，hover 还会亮起来）。所以顺序是：变体 → 状态。 */
+.fx-btn:is([disabled], [aria-disabled="true"]),
+.fx-btn.is-primary:is([disabled], [aria-disabled="true"]) {
+  background: var(--fx-surface-3); border-color: var(--fx-line);
+  color: var(--fx-ink-4); box-shadow: none; cursor: not-allowed; transform: none;
+}
+/* 深色区禁用：底色退到比暗底更暗，不靠透明度 */
+.fx-monitor .fx-btn:is([disabled], [aria-disabled="true"]) {
+  background: #16222f; border-color: #223141; color: #4e6478;
+}
+.fx-btn:is([disabled], [aria-disabled="true"]):hover,
+.fx-btn.is-primary:is([disabled], [aria-disabled="true"]):hover {
+  background: var(--fx-surface-3); border-color: var(--fx-line); color: var(--fx-ink-4);
+}
+.fx-monitor .fx-btn:is([disabled], [aria-disabled="true"]):hover {
+  background: #16222f; border-color: #223141; color: #4e6478;
+}
+/* 关联控件：禁用时连图标一起降级，避免亮图标配灰字 */
+.fx-btn:is([disabled], [aria-disabled="true"]) .fx-ico { opacity: .55; }
+
+/* 主操作禁用仍要读得出「这是主按钮，只是暂时不可用」：降饱和的蓝，不是灰 */
+.fx-btn.is-primary:is([disabled], [aria-disabled="true"]),
+.fx-btn.is-primary:is([disabled], [aria-disabled="true"]):hover {
+  background: #a8c2e2; border-color: #a8c2e2; color: #fff;
+}
+.fx-btn.is-primary:is([disabled], [aria-disabled="true"]) .fx-ico { opacity: .8; }
+
+/* 幽灵按钮禁用时不铺灰底：铺了会让「不可用」比「可用」更重，注意力反而被它抢走。
+   靠文字掉到 --fx-ink-4 + 完全不响应 hover 来区分，不是靠透明度。 */
+.fx-btn.is-ghost:is([disabled], [aria-disabled="true"]),
+.fx-btn.is-ghost:is([disabled], [aria-disabled="true"]):hover {
+  background: transparent; border-color: transparent; color: var(--fx-ink-4);
+}
+
+/* 分段控件（模型切换 / 视图切换）：底板 + 白底选中，选中项必须有描边与轻阴影
+   高度 28+内衬 3+描边 1 = 36，与同级 .fx-btn 齐平；is-lg 为 40（模型切换器） */
+.fx-seg {
+  display: inline-flex; padding: var(--fx-seg-pad); gap: var(--fx-seg-pad);
+  background: #eef1f7;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-seg-r);
+}
+.fx-seg button {
+  height: var(--fx-seg-h); padding: 0 14px;
+  border: 0; border-radius: var(--fx-seg-r-in);
+  background: transparent; color: var(--fx-ink-2);
+  font-size: var(--fx-ctl-fs-sm); font-weight: 500; cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background var(--fx-t-fast) var(--fx-ease),
+              color var(--fx-t-fast) var(--fx-ease),
+              box-shadow var(--fx-t-fast) var(--fx-ease);
+}
+.fx-seg.is-lg button { height: var(--fx-seg-h-lg); font-size: var(--fx-ctl-fs); padding: 0 12px; }
+.fx-seg button:hover:not([disabled]):not(.on):not(.is-missing) { background: rgba(255, 255, 255, .72); color: var(--fx-ink); }
+.fx-seg button:active:not([disabled]):not(.is-missing) { background: rgba(255, 255, 255, .95); }
+.fx-seg button:focus-visible { outline: 2px solid var(--fx-brand); outline-offset: 1px; }
+.fx-seg button.on {
+  background: var(--fx-surface); color: var(--fx-brand-ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 30, 54, .10), 0 0 0 1px var(--fx-brand-line);
+}
+.fx-seg button[disabled] { color: var(--fx-ink-4); cursor: not-allowed; }
+/* 三选项等宽，不靠 inline style（modesel 用 is-block） */
+.fx-seg.is-block { display: flex; width: 100%; }
+.fx-seg.is-block button { flex: 1 1 0; min-width: 0; padding: 0 10px; }
+
+/* 权重缺失：不是普通未选中——虚线底纹 + 红点 + help 光标，点击仍会给出原因 */
+.fx-seg button.is-missing {
+  color: var(--fx-ink-4); cursor: help;
+  background-image: repeating-linear-gradient(135deg,
+    rgba(16, 30, 54, .045) 0 3px, transparent 3px 7px);
+  box-shadow: inset 0 0 0 1px var(--fx-line);
+}
+.fx-seg button.is-missing::after {
+  content: ""; position: absolute; right: 4px; top: 4px;
+  width: 5px; height: 5px; border-radius: 50%; background: var(--fx-fall);
+}
+.fx-seg button.is-missing { position: relative; }
+
+/* 深色区分段控件（特征特写 / 分屏对照） */
+.fx-seg.is-dark { background: #101a26; border-color: #243646; }
+.fx-seg.is-dark button { color: var(--fx-mon-ink-2); }
+.fx-seg.is-dark button:hover:not(.on) { background: rgba(255, 255, 255, .07); color: #dbe7f5; }
+.fx-seg.is-dark button.on {
+  background: #203549; color: #eef5fd;
+  box-shadow: inset 0 0 0 1px #3a5878, 0 1px 3px rgba(0, 0, 0, .35);
+}
+/* 切换时让选中框轻微「落位」，用一次 180ms 的描边收拢确认选择，
+   之后停在静态阴影上——不做位移，不推动布局 */
+@keyframes fx-seg-settle {
+  from { box-shadow: 0 1px 2px rgba(16, 30, 54, .10), 0 0 0 2px rgba(32, 107, 196, .20); }
+  to   { box-shadow: 0 1px 2px rgba(16, 30, 54, .10), 0 0 0 1px var(--fx-brand-line); }
+}
+.fx-seg button.on { animation: fx-seg-settle var(--fx-t-mid) var(--fx-ease); }
+.fx-seg.is-dark button.on { animation: none; }
+
 @keyframes fx-spin { to { transform: rotate(360deg); } }
 
 /* ---------------------------------------------------------------- 卡片 */
@@ -356,7 +532,7 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-card-body.is-tight { padding: 10px 14px; }
 .fx-card-foot {
   padding: 10px 14px; border-top: 1px solid var(--fx-line);
-  font-size: var(--fx-fs-xs); color: var(--fx-ink-3);
+  font-size: var(--fx-ctl-fs-sm); color: var(--fx-ink-3);
   display: flex; align-items: center; gap: 8px;
 }
 
@@ -365,6 +541,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fx-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fx-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* 行内卡片各自按内容高度收尾（设置页：左右两卡内容量差很多，拉伸会留大片空白） */
+.fx-grid.is-top { align-items: start; }
 .fx-stack { display: flex; flex-direction: column; gap: var(--fx-s4); }
 .fx-row { display: flex; align-items: center; gap: 8px; }
 .fx-row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -397,20 +575,26 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-kpi-trend.down { color: var(--fx-fall); }
 
 /* ---------------------------------------------------------------- 徽标 */
+/* 用 5px 微圆角而非胶囊：与按钮、Chip 形成一致的「小矩形」语言，
+   只有状态类徽标需要更强的形状辨识时才用 is-pill */
 .fx-badge {
   display: inline-flex; align-items: center; gap: 5px;
-  height: 20px; padding: 0 7px;
-  border-radius: 10px;
-  font-size: var(--fx-fs-micro); font-weight: 600;
+  height: 21px; padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px; font-weight: 600; letter-spacing: .01em;
   background: var(--fx-idle-soft); color: var(--fx-ink-2);
-  white-space: nowrap;
+  white-space: nowrap; line-height: 1;
 }
+.fx-badge.is-pill { border-radius: 999px; padding: 0 8px; }
 .fx-badge.is-ok { background: var(--fx-ok-soft); color: var(--fx-ok); }
 .fx-badge.is-warn { background: var(--fx-warn-soft); color: var(--fx-warn); }
 .fx-badge.is-suspect { background: var(--fx-suspect-soft); color: var(--fx-suspect); }
 .fx-badge.is-fall { background: var(--fx-fall-soft); color: var(--fx-fall); }
 .fx-badge.is-brand { background: var(--fx-brand-soft); color: var(--fx-brand-ink); }
-.fx-badge.is-line { background: transparent; border: 1px solid var(--fx-line-2); color: var(--fx-ink-2); }
+.fx-badge.is-line {
+  background: transparent; border: 1px solid var(--fx-line-2); color: var(--fx-ink-2);
+  font-weight: 500;
+}
 .fx-badge .fx-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 
 /* ---------------------------------------------------------------- 表格 */
@@ -421,24 +605,33 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   position: sticky; top: 0; z-index: 2;
   background: var(--fx-surface-2);
   border-bottom: 1px solid var(--fx-line);
-  padding: 8px 10px;
+  padding: 9px 12px;
   text-align: left;
   font-size: var(--fx-fs-xs);
   font-weight: 600;
+  letter-spacing: .01em;
   color: var(--fx-ink-2);
   white-space: nowrap;
 }
 .fx-table td {
   border-bottom: 1px solid #eef1f5;
-  padding: 7px 10px;
+  padding: 8px 12px;
   color: var(--fx-ink);
   vertical-align: middle;
 }
-.fx-table tbody tr:hover td { background: #f8fafc; }
+.fx-table tbody tr { transition: background var(--fx-t-fast) var(--fx-ease); }
+.fx-table tbody tr:hover td { background: #f7faff; }
 .fx-table tbody tr:last-child td { border-bottom: 0; }
 .fx-table td.is-num, .fx-table th.is-num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--fx-font-mono); }
 .fx-table td.is-muted { color: var(--fx-ink-3); }
-.fx-table.is-compact td { padding: 5px 8px; }
+/* 首列多为编号/名称，不该被拆词（"OpenCV 视频" 换行成两行很显眼） */
+.fx-table tbody td:first-child { white-space: nowrap; }
+/* 单元格里的徽标与后续文字/路径之间留出呼吸位，避免「官方videos」黏在一起 */
+.fx-table td .fx-badge { margin-right: 4px; }
+/* 逐帧表列多且都是短值，禁止换行（否则序列名会被拆成 "fall-20-" / "cam0"），
+   横向滚动由容器负责。依赖体检表是长句说明，必须允许换行，所以只在 is-dense 上生效 */
+.fx-table.is-compact td { padding: 6px 10px; }
+.fx-table.is-dense td { white-space: nowrap; }
 .fx-table.is-fixed { table-layout: fixed; }
 .fx-table .is-clickable { cursor: pointer; }
 .fx-table .is-clickable:hover td { background: var(--fx-brand-soft); }
@@ -450,6 +643,9 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   flex-wrap: wrap;
 }
 .fx-pager .fx-spacer { margin-left: auto; }
+.fx-pager-info { font-variant-numeric: tabular-nums; }
+.fx-pager-nav { display: flex; align-items: center; gap: 4px; }
+.fx-pager-idx { margin: 0 6px; font-variant-numeric: tabular-nums; }
 
 .fx-empty {
   padding: 28px 16px; text-align: center;
@@ -460,19 +656,39 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 /* ---------------------------------------------------------------- 表单 */
 .fx-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fx-label { font-size: var(--fx-fs-xs); color: var(--fx-ink-2); font-weight: 500; }
+/* 输入框 / 下拉与按钮同高（--fx-ctl-h），同一工具栏不出现高低参差 */
 .fx-input, .fx-select {
-  height: 30px; padding: 0 9px;
+  height: var(--fx-ctl-h); padding: 0 11px;
   border: 1px solid var(--fx-line-2);
-  border-radius: var(--fx-r-sm);
+  border-radius: var(--fx-ctl-r);
   background: var(--fx-surface);
   color: var(--fx-ink);
-  font-size: var(--fx-fs-sm);
+  font-size: var(--fx-ctl-fs);
   min-width: 0;
   outline: none;
+  transition: border-color var(--fx-t-fast) var(--fx-ease),
+              box-shadow var(--fx-t-fast) var(--fx-ease),
+              background var(--fx-t-fast) var(--fx-ease);
 }
-.fx-input:focus, .fx-select:focus { border-color: var(--fx-brand); box-shadow: 0 0 0 3px rgba(32, 107, 196, .12); }
+.fx-input:hover, .fx-select:hover { border-color: var(--fx-line-3); }
+.fx-input:focus, .fx-select:focus { border-color: var(--fx-brand); box-shadow: var(--fx-ring); }
 .fx-input::placeholder { color: var(--fx-ink-4); }
+.fx-input[disabled], .fx-select[disabled] {
+  background: var(--fx-surface-3); color: var(--fx-ink-4); border-color: var(--fx-line); cursor: not-allowed;
+}
+/* 原生 select 的箭头换成内联 SVG（统一视觉，不依赖系统控件） */
+.fx-select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 30px; cursor: pointer;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238494a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center;
+}
 .fx-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 带图标的搜索框 */
+.fx-input.is-search { padding-left: 32px;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238494a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M21 21l-6 -6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: left 10px center;
+}
 
 /* ---------------------------------------------------------------- 进度 */
 .fx-bar { height: 5px; border-radius: 3px; background: var(--fx-surface-3); overflow: hidden; }
@@ -529,6 +745,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   overflow: hidden; white-space: nowrap;
   border-right: 1px solid rgba(0, 0, 0, .25);
   opacity: .9;
+  /* 这里的 .fx-seg 是时间轴上的段块，不是分段控件：清掉控件形的圆角与内边距 */
+  border-radius: 0; padding: 0;
 }
 .fx-timeline .fx-seg:hover { opacity: 1; }
 .fx-timeline .fx-evmark {
@@ -693,14 +911,31 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-barrow-val { text-align: right; font-family: var(--fx-font-mono); color: var(--fx-ink); font-variant-numeric: tabular-nums; }
 .fx-barrow-val small { color: var(--fx-ink-3); }
 
-.fx-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--fx-line); padding: 0 14px; }
+/* 卡片头里的二选一筛选（实验子集）。全站只有这一处“互斥选项组”和模型切换器同构，
+   所以不再维护一套下划线页签外观，直接用分段控件的尺度与选中样式，
+   类名与 data 属性保持不变，事件绑定不受影响。 */
+.fx-tabs { display: flex; gap: 2px; padding: 0; border: 0; }
 .fx-tab {
-  height: 36px; padding: 0 10px; border: 0; background: transparent;
-  font-size: var(--fx-fs-sm); color: var(--fx-ink-2); cursor: pointer;
-  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  height: var(--fx-seg-h); padding: 0 12px; border: 0;
+  border-radius: var(--fx-seg-r-in);
+  background: transparent;
+  font-size: var(--fx-ctl-fs-sm); color: var(--fx-ink-2); cursor: pointer;
+  transition: color var(--fx-t-fast) var(--fx-ease),
+              background var(--fx-t-fast) var(--fx-ease),
+              box-shadow var(--fx-t-fast) var(--fx-ease);
 }
-.fx-tab:hover { color: var(--fx-ink); }
-.fx-tab.on { color: var(--fx-brand-ink); border-bottom-color: var(--fx-brand); font-weight: 600; }
+.fx-tab:hover { color: var(--fx-ink); background: rgba(255, 255, 255, .72); }
+.fx-tab:focus-visible { outline: 2px solid var(--fx-brand); outline-offset: 1px; }
+.fx-tab.on {
+  color: var(--fx-brand-ink); background: var(--fx-surface); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 30, 54, .10), 0 0 0 1px var(--fx-brand-line);
+}
+/* 分组外框交给 is-seg（原来写在 HTML 的 inline style 里） */
+.fx-tabs.is-seg {
+  gap: var(--fx-seg-pad); padding: var(--fx-seg-pad);
+  background: #eef1f7; border: 1px solid var(--fx-line);
+  border-radius: var(--fx-seg-r);
+}
 
 .fx-note {
   display: flex; gap: 8px; padding: 9px 11px;
@@ -761,23 +996,100 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-dropmask small { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; opacity: .8; }
 
 /* 视频库列表 */
-.fx-videolist { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow: auto; padding: 6px; }
+.fx-videolist { display: flex; flex-direction: column; gap: 2px; max-height: 368px; overflow: auto; padding: 6px; }
+
+/* 视频选择器：触发器 + 带缩略图的浮层列表 */
+.fx-videopick { position: relative; padding: 10px 12px 12px; }
+
+/* 检测页顶部的素材选择条（整页宽，进页面第一眼就能换视频） */
+.fx-libbar {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 14px; padding: 8px 12px 8px 8px;
+  background: var(--fx-surface); border: 1px solid var(--fx-line);
+  border-radius: var(--fx-r-md);
+}
+.fx-libbar .fx-videopick { padding: 0; flex: 0 0 auto; width: 300px; max-width: 40vw; }
+.fx-libbar .fx-pick-pop { left: 0; right: auto; width: 430px; max-width: 92vw; top: calc(100% + 6px); }
+.fx-libbar .fx-videolist { max-height: 404px; }
+.fx-libbar .fx-videopick.is-up .fx-pick-pop { top: auto; bottom: calc(100% + 6px); }
+.fx-libbar-note {
+  flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.45; color: var(--fx-ink-3);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.fx-libbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.fx-pick-btn {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  height: 56px; padding: 0 9px;   /* 定高：字号变化不会让它 56→57 抖一像素 */ border: 1px solid var(--fx-line); border-radius: var(--fx-ctl-r);
+  background: var(--fx-surface-2); color: var(--fx-ink); cursor: pointer; text-align: left;
+  font-size: var(--fx-ctl-fs);
+}
+.fx-pick-btn:hover { border-color: var(--fx-line-2); background: var(--fx-surface-3); }
+.fx-pick-btn:focus-visible { outline: 2px solid var(--fx-brand); outline-offset: 1px; }
+.fx-pick-thumb {
+  flex: none; width: 52px; height: 30px; border-radius: 4px; background: #0c141f;
+  background-size: cover; background-position: center; border: 1px solid var(--fx-line);
+}
+.fx-pick-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fx-pick-name {
+  font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fx-pick-meta {
+  font-size: var(--fx-fs-xs); color: var(--fx-ink-3); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.fx-pick-caret { flex: none; color: var(--fx-ink-3); transform: rotate(90deg); transition: transform .15s; }
+.fx-videopick.open .fx-pick-caret { transform: rotate(-90deg); }
+.fx-pick-pop {
+  display: none; position: absolute; left: 12px; right: 12px; top: calc(100% - 8px); z-index: 40;
+  background: var(--fx-surface); border: 1px solid var(--fx-line-2); border-radius: var(--fx-r-md);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+}
+.fx-videopick.open .fx-pick-pop { display: block; }
+/* 视频库在页面下部时向下展开会超出视口，改为向上翻 */
+.fx-videopick.is-up .fx-pick-pop { top: auto; bottom: calc(100% - 8px); }
+.fx-videoitem .fx-vi-thumb {
+  flex: none; width: 52px; height: 30px; border-radius: 3px; object-fit: cover;
+  background: #0c141f; border: 1px solid var(--fx-line);
+  display: grid; place-items: center; color: var(--fx-ink-4); font-size: 9px;
+}
 .fx-videoitem {
   display: flex; align-items: center; gap: 9px;
-  padding: 7px 8px; border-radius: var(--fx-r-sm);
+  padding: 6px 8px; border-radius: var(--fx-ctl-r-sm);
   border: 1px solid transparent; background: transparent;
   cursor: pointer; text-align: left; width: 100%;
   font-size: var(--fx-fs-sm); color: var(--fx-ink);
+  transition: background var(--fx-t-fast) var(--fx-ease),
+              border-color var(--fx-t-fast) var(--fx-ease),
+              box-shadow var(--fx-t-fast) var(--fx-ease);
 }
-.fx-videoitem:hover { background: var(--fx-surface-3); }
-.fx-videoitem.on { background: var(--fx-brand-soft); border-color: var(--fx-brand-line); }
+.fx-videoitem:hover { background: #f5f8fc; }
+.fx-videoitem.on {
+  background: var(--fx-brand-soft);
+  border-color: var(--fx-brand-line);
+  box-shadow: inset 2px 0 0 var(--fx-brand);
+}
+.fx-videoitem:focus-visible { outline: 2px solid var(--fx-brand); outline-offset: 1px; }
 .fx-videoitem .fx-vi-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-videoitem .fx-vi-meta { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+/* 删除按钮平时只是弱提示，行 hover 或聚焦时才变清楚，避免列表里一排红叉 */
 .fx-videoitem .fx-vi-del {
-  width: 20px; height: 20px; display: grid; place-items: center;
-  border: 0; border-radius: 3px; background: transparent; color: var(--fx-ink-4); cursor: pointer;
+  width: 24px; height: 24px; display: grid; place-items: center;
+  border: 0; border-radius: var(--fx-ctl-r-sm); background: transparent; color: var(--fx-ink-4);
+  cursor: pointer; opacity: .4;
+  transition: background var(--fx-t-fast) var(--fx-ease), color var(--fx-t-fast) var(--fx-ease), opacity var(--fx-t-fast) var(--fx-ease);
 }
+.fx-videoitem:hover .fx-vi-del, .fx-videoitem.on .fx-vi-del, .fx-vi-del:focus-visible { opacity: 1; }
 .fx-videoitem .fx-vi-del:hover { background: var(--fx-fall-soft); color: var(--fx-fall); }
+.fx-videoitem .fx-vi-del:focus-visible { outline: 2px solid var(--fx-fall); outline-offset: 1px; }
+/* 素材真实标签（人工登记，非模型输出）：只作参照，不参与判定 */
+.fx-videoitem .fx-vi-truth {
+  flex: none; font-size: 10px; font-weight: 600; letter-spacing: .01em;
+  padding: 1px 5px; border-radius: 5px; border: 1px solid var(--fx-line-2);
+  color: var(--fx-ink-3); background: transparent;
+}
+.fx-videoitem .fx-vi-truth.is-fall {
+  border-color: var(--fx-fall-line, var(--fx-line-2)); color: var(--fx-fall); background: var(--fx-fall-soft);
+}
 
 /* 小屏抽屉遮罩（桌面端不占栅格位，否则会把主区挤到下一行） */
 .fx-side-scrim { display: none; }
@@ -801,6 +1113,13 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 
 @media (max-width: 1023px) {
   .fx-shell, body.fx-collapsed .fx-shell { grid-template-columns: minmax(0, 1fr); }
+  /* 窄屏优先保证两个操作按钮，辅助状态标签让位 */
+  .fx-top-right { gap: 6px; }
+  .fx-top-right .fx-chip.is-hide-sm { display: none; }
+  /* 窄屏：素材说明让位，选择器与上传占满一行 */
+  .fx-libbar-note { display: none; }
+  .fx-libbar .fx-videopick { width: auto; flex: 1 1 auto; max-width: none; }
+  .fx-libbar .fx-pick-pop { width: 100%; min-width: 260px; }
   .fx-side {
     position: fixed; left: 0; top: 0; bottom: 0;
     width: var(--fx-side-w);
@@ -835,4 +1154,27 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   .fx-barrow { grid-template-columns: 84px minmax(0, 1fr); }
   .fx-barrow-val { grid-column: 2; text-align: left; }
   .fx-progress { left: 12px; right: 12px; width: auto; }
+}
+
+/* 触屏 / 粗指针：控件按可点区域放大，别让 32px 的小件在平板上点不中。
+   桌面鼠标指针不受影响，密集表格的密度得以保留。 */
+@media (pointer: coarse) {
+  .fx-btn, .fx-input, .fx-select, .fx-icon-btn { min-height: 40px; }
+  .fx-btn-sm { min-height: 40px; }
+  .fx-seg { padding: 4px; }
+  .fx-seg button { min-height: 34px; }
+  .fx-nav-item { min-height: 44px; }
+  .fx-videoitem { min-height: 48px; }
+  .fx-videoitem .fx-vi-del { width: 32px; height: 32px; opacity: 1; }
+}
+
+/* 系统开启「减少动态效果」时不播放入场与按压位移，状态变化仍即时可见 */
+@media (prefers-reduced-motion: reduce) {
+  .fx-app *, .fx-app *::before, .fx-app *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .fx-btn:active, .fx-seg button:active { transform: none; }
 }

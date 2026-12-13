@@ -42,10 +42,20 @@
       var totalSec = videos.reduce(function (a, v) { return a + (v.duration || 0); }, 0);
       setText("kVideoFoot", videos.length ? "合计素材 " + totalSec.toFixed(1) + " 秒" : "视频库为空");
 
-      var falls = videos.reduce(function (a, v) { return a + (v.fall_count || 0); }, 0);
-      var hitVideos = videos.filter(function (v) { return v.fall_count > 0; }).length;
+      // 只统计过能量门控的确认事件；形态段推断的「待核」不计入，否则与 error_analysis 口径对不上
+      var confOf = function (v) {
+        return v.confirmed_count === undefined || v.confirmed_count === null
+          ? (v.fall_count || 0) : v.confirmed_count;
+      };
+      var falls = videos.reduce(function (a, v) { return a + confOf(v); }, 0);
+      var pending = videos.reduce(function (a, v) {
+        return a + Math.max(0, (v.fall_count || 0) - confOf(v));
+      }, 0);
+      var hitVideos = videos.filter(function (v) { return confOf(v) > 0; }).length;
       setText("kEvents", falls);
-      setText("kEventsFoot", videos.length ? hitVideos + " 段视频命中 · 规则系统" : "—");
+      setText("kEventsFoot", videos.length
+        ? hitVideos + " 段视频命中 · 规则系统" + (pending ? "（另有 " + pending + " 条形态推断待核）" : "")
+        : "—");
 
       var done = jobs.filter(function (j) {
         return j.state === "done" && j.meta && j.meta.elapsed > 0 && j.meta.frames > 0;
@@ -81,19 +91,43 @@
     var box = FX.$("ovVideos");
     if (!box) return;
     if (!videos.length) { box.innerHTML = emptyBox("视频库为空，上传后这里会出现最近处理的视频", "i-detect"); return; }
-    var list = videos.slice(0, 6);
+    var list = videos.slice(0, 8);
     box.innerHTML = '<div class="fx-grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;padding:12px">' +
       list.map(function (v) {
         var poster = v.poster ? '<img src="' + FX.esc(v.poster) + '" alt="" style="width:100%;height:96px;object-fit:cover;display:block;background:#0c141f">'
           : '<div style="width:100%;height:96px;background:#0c141f;display:grid;place-items:center;color:#7f95b3;font-size:11px">无预览图</div>';
-        return '<button class="fx-card" data-vid="' + FX.esc(v.id) + '" style="padding:0;overflow:hidden;text-align:left;cursor:pointer;border-color:var(--fx-line)">' +
+        // 真实标签为跌倒但没报出事件时不能写「正常」，否则等于把漏检说成阴性；
+        // 只由形态段推断、未过门控的事件标「待核」，不计入确认次数
+        var total = v.fall_count || 0;
+        var conf = (v.confirmed_count === undefined || v.confirmed_count === null)
+          ? total : v.confirmed_count;
+        var tag;
+        if (v.truth === "fall" && total === 0) {
+          tag = '<span class="fx-badge is-warn">未检出</span>';
+        } else if (total <= 0) {
+          tag = '<span class="fx-badge is-ok">正常</span>';
+        } else if (conf >= total) {
+          tag = '<span class="fx-badge is-fall">' + conf + " 次</span>";
+        } else if (conf <= 0) {
+          tag = '<span class="fx-badge is-suspect">' + total + " 条待核</span>";
+        } else {
+          tag = '<span class="fx-badge is-fall">' + conf + " 次</span>" +
+            '<span class="fx-badge is-line">+' + (total - conf) + "</span>";
+        }
+        var truth = v.truth
+          ? '<span style="font-size:9.5px;font-weight:700;padding:1px 4px;border-radius:4px;border:1px solid ' +
+            (v.truth === "fall" ? "var(--fx-fall)" : "var(--fx-line-2)") + ";color:" +
+            (v.truth === "fall" ? "var(--fx-fall)" : "var(--fx-ink-3)") + '">' +
+            FX.esc(v.truth_label || v.truth) + "</span>"
+          : "";
+        return '<button class="fx-card" data-vid="' + FX.esc(v.id) + '" title="' + FX.esc(v.note || v.source || "") + '" style="padding:0;overflow:hidden;text-align:left;cursor:pointer;border-color:var(--fx-line)">' +
           poster +
           '<div style="padding:8px 10px">' +
-          '<div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + FX.esc(v.id) + "</div>" +
+          '<div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px">' +
+          '<span style="overflow:hidden;text-overflow:ellipsis">' + FX.esc(v.id) + "</span>" + truth + "</div>" +
           '<div class="fx-hint" style="display:flex;justify-content:space-between;margin-top:2px">' +
           "<span>" + (v.duration ? v.duration.toFixed(2) + " s" : "—") + " · " + (v.fps || "?") + "fps</span>" +
-          (v.fall_count > 0 ? '<span class="fx-badge is-fall">' + v.fall_count + " 次</span>"
-            : '<span class="fx-badge is-ok">正常</span>') +
+          tag +
           "</div></div></button>";
       }).join("") + "</div>";
     FX.$$("#ovVideos [data-vid]").forEach(function (b) {
@@ -249,7 +283,7 @@
       return "<tr>" +
         "<td>" + FX.esc(v.video_id) + "</td>" +
         '<td class="fx-nowrap">' + FX.esc(v.seq) + "</td>" +
-        "<td>" + (isFall
+        '<td class="fx-nowrap">' + (isFall
           ? '<span class="fx-badge is-fall">跌倒</span>'
           : '<span class="fx-badge is-warn">日常活动</span>') +
         ((v.class || "").indexOf("主动躺下") >= 0
@@ -345,14 +379,18 @@
       }).join("") + "</tr>";
     }).join("");
 
+    // 当前页用徽标显示，四向翻页用次级按钮；disabled 由 [disabled] 统一处理
     FX.$("frPager").innerHTML =
-      '<span>第 ' + (start + 1) + "–" + Math.min(rows.length, start + size) + " 行 / 共 " + rows.length + " 行</span>" +
+      '<span class="fx-pager-info">第 ' + (start + 1) + "–" + Math.min(rows.length, start + size) +
+        " 行 / 共 " + rows.length + " 行</span>" +
       '<span class="fx-spacer"></span>' +
-      '<button class="fx-btn fx-btn-sm" data-pg="first"' + (frState.page === 0 ? " disabled" : "") + ">首页</button>" +
-      '<button class="fx-btn fx-btn-sm" data-pg="prev"' + (frState.page === 0 ? " disabled" : "") + ">上一页</button>" +
-      '<span class="fx-mono">' + (frState.page + 1) + " / " + pages + "</span>" +
-      '<button class="fx-btn fx-btn-sm" data-pg="next"' + (frState.page >= pages - 1 ? " disabled" : "") + ">下一页</button>" +
-      '<button class="fx-btn fx-btn-sm" data-pg="last"' + (frState.page >= pages - 1 ? " disabled" : "") + ">末页</button>";
+      '<div class="fx-pager-nav">' +
+      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="first"' + (frState.page === 0 ? " disabled" : "") + ">首页</button>" +
+      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="prev"' + (frState.page === 0 ? " disabled" : "") + ">上一页</button>" +
+      '<span class="fx-badge is-brand fx-pager-idx">' + (frState.page + 1) + " / " + pages + "</span>" +
+      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="next"' + (frState.page >= pages - 1 ? " disabled" : "") + ">下一页</button>" +
+      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="last"' + (frState.page >= pages - 1 ? " disabled" : "") + ">末页</button>" +
+      "</div>";
 
     FX.$$("#frPager [data-pg]").forEach(function (b) {
       b.addEventListener("click", function () {

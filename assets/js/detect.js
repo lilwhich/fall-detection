@@ -72,6 +72,7 @@
 
     if (!S.LIST.length) {
       box.innerHTML = '<div class="fx-empty">视频库为空<br><span style="font-size:11.5px">点「添加视频」上传，或把文件拖进窗口</span></div>';
+      renderPick();
       return;
     }
     box.innerHTML = "";
@@ -79,22 +80,122 @@
       var b = document.createElement("button");
       b.className = "fx-videoitem" + (f.id === S.cur ? " on" : "");
       b.dataset.id = f.id;
-      var badge = f.fall_count > 0
-        ? '<span class="fx-badge is-fall"><i class="fx-dot"></i>' + f.fall_count + " 次</span>"
-        : '<span class="fx-badge is-ok">无事件</span>';
+      // 检出次数分两档：过门控的「确认」与仅形态段推断的「待核」。
+      // 二者都算进 fall_count，但含义不同，混在一起看会被误读成误报数。
+      var total = f.fall_count || 0;
+      var conf = (f.confirmed_count === undefined ? total : f.confirmed_count) || 0;
+      var badge;
+      if (total <= 0) {
+        // 真值是跌倒却没报事件 = 漏检，不能写成「无事件」当阴性结果
+        badge = f.truth === "fall"
+          ? '<span class="fx-badge is-warn">未检出</span>'
+          : '<span class="fx-badge is-ok">无事件</span>';
+      } else if (conf >= total) {
+        badge = '<span class="fx-badge is-fall"><i class="fx-dot"></i>' + total + " 次</span>";
+      } else if (conf <= 0) {
+        badge = '<span class="fx-badge is-suspect">' + total + " 次未确认</span>";
+      } else {
+        badge = '<span class="fx-badge is-fall"><i class="fx-dot"></i>' + conf + " 次</span>" +
+          '<span class="fx-badge is-line">+' + (total - conf) + " 待核</span>";
+      }
+      var truth = f.truth
+        ? '<span class="fx-vi-truth' + (f.truth === "fall" ? " is-fall" : "") + '">' +
+          FX.esc(f.truth_label || f.truth) + "</span>"
+        : "";
+      var tip = [];
+      if (f.truth) tip.push("真实标签：" + (f.truth_label || f.truth) + (f.source ? " · " + f.source : ""));
+      if (f.note) tip.push(f.note);
+      if (total > 0) {
+        tip.push("检出 " + total + " 次：门控确认 " + conf + " 次，形态段推断 " + (total - conf) + " 次");
+      }
+      if (tip.length) b.title = tip.join("\n");
+      var thumb = f.poster
+        ? '<img class="fx-vi-thumb" src="' + FX.esc(f.poster) + '" alt="">'
+        : '<span class="fx-vi-thumb">无图</span>';
       b.innerHTML =
-        '<svg class="fx-ico fx-ico-sm" style="color:var(--fx-ink-3)"><use href="#i-detect"/></svg>' +
-        '<span class="fx-vi-name">' + FX.esc(f.id) + "</span>" +
+        thumb +
+        '<span class="fx-vi-name">' + FX.esc(f.id) + "</span>" + truth +
         '<span class="fx-vi-meta">' + badge +
         '<span class="fx-vi-del" role="button" title="移除该视频及其生成文件" data-del="' + FX.esc(f.id) + '">' +
         '<svg class="fx-ico fx-ico-sm"><use href="#i-x"/></svg></span></span>';
       b.addEventListener("click", function (e) {
         var del = e.target.closest("[data-del]");
         if (del) { e.stopPropagation(); removeVideo(del.dataset.del); return; }
+        closeLib();
         select(f.id);
       });
       box.appendChild(b);
     });
+    renderPick();
+  }
+
+  /* 下拉触发器的当前项摘要：缩略图 + 名称 + 真值/时长 */
+  function renderPick() {
+    var thumb = FX.$("libCurThumb");
+    if (!thumb) return;
+    var cnt = FX.$("libCount");
+    if (cnt) cnt.textContent = String(S.LIST.length);
+    var note = FX.$("libNote");
+    var cur = null;
+    S.LIST.forEach(function (f) { if (f.id === S.cur) cur = f; });
+    if (cur) {
+      thumb.style.backgroundImage = cur.poster ? 'url("' + cur.poster + '")' : "";
+      FX.$("libCurName").textContent = cur.id;
+      var bits = [];
+      if (cur.truth_label) bits.push(cur.truth_label);
+      if (cur.duration) bits.push(cur.duration.toFixed(2) + " s");
+      if (cur.fps) bits.push(cur.fps + "fps");
+      FX.$("libCurMeta").textContent = bits.join(" · ");
+      // 选择条右侧：真实标签 + 来源 + 实测说明（面试讲解时可直接照着念）
+      if (note) {
+        var seg = [];
+        if (cur.truth) seg.push("真实标签：" + (cur.truth_label || cur.truth));
+        if (cur.source) seg.push(cur.source);
+        if (cur.note) seg.push(cur.note);
+        note.textContent = seg.join("　·　");
+        note.title = seg.join("\n");
+      }
+
+      function tipText() {
+        var t = [];
+        if (cur.truth) t.push("真实标签：" + (cur.truth_label || cur.truth) + (cur.source ? " · " + cur.source : ""));
+        if (cur.note) t.push(cur.note);
+        return t.join("\n");
+      }
+      var btn = FX.$("libTrigger");
+      if (btn) btn.title = tipText();
+    } else {
+      thumb.style.backgroundImage = "";
+      FX.$("libCurName").textContent = S.LIST.length ? "选择视频" : "视频库为空";
+      FX.$("libCurMeta").textContent = S.LIST.length
+        ? "共 " + S.LIST.length + " 段，点击展开" : "点「上传」或把文件拖进窗口";
+      if (note) { note.textContent = ""; note.title = ""; }
+    }
+  }
+
+  function closeLib() {
+    var pick = FX.$("libPick");
+    if (pick) pick.classList.remove("open");
+    var btn = FX.$("libTrigger");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleLib() {
+    var pick = FX.$("libPick");
+    if (!pick) return;
+    var on = !pick.classList.contains("open");
+    if (on) {
+      // 下方空间不足时向上翻（视频库在页面下部，向下展开会被视口截断）
+      var r = pick.getBoundingClientRect();
+      var below = window.innerHeight - r.bottom;
+      pick.classList.toggle("is-up", below < 380 && r.top > below);
+    }
+    pick.classList.toggle("open", on);
+    FX.$("libTrigger").setAttribute("aria-expanded", on ? "true" : "false");
+    if (on) {
+      var onItem = FX.$("tabs").querySelector(".fx-videoitem.on");
+      if (onItem && onItem.scrollIntoView) onItem.scrollIntoView({ block: "nearest" });
+    }
   }
 
   async function loadList(autoSelect) {
@@ -742,6 +843,10 @@
   }
 
   async function scan() {
+    var btn = FX.$("scanbtn");
+    // 连点只发一次请求；按钮宽度由文字占位保持不变，只叠一层转圈
+    if (btn && btn.classList.contains("is-busy")) return;
+    if (btn) { btn.classList.add("is-busy"); btn.setAttribute("aria-busy", "true"); }
     try {
       var j = await FX.post("api/scan", {});
       if (!j.queued) {
@@ -753,6 +858,8 @@
       FX.progress.show("已加入队列", 0.02, j.queued + " 个视频：" + j.names.join("、"));
     } catch (e) {
       FX.toast("扫描失败：" + e.message, "err");
+    } finally {
+      if (btn) { btn.classList.remove("is-busy"); btn.removeAttribute("aria-busy"); }
     }
   }
 
@@ -841,6 +948,19 @@
   FX.detect = {
     init: function () {
       bindPlayers();
+
+      // 视频下拉：触发器开关、点外部/按 Esc 收起
+      var trigger = FX.$("libTrigger");
+      if (trigger) trigger.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleLib();
+      });
+      var pick = FX.$("libPick");
+      if (pick) pick.addEventListener("click", function (e) { e.stopPropagation(); });
+      document.addEventListener("click", closeLib);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeLib();
+      });
 
       var up = FX.$("upbtn"), file = FX.$("file"), lib = FX.$("libUpload"), scanBtn = FX.$("scanbtn");
       var openPicker = function () { if (file) file.click(); };

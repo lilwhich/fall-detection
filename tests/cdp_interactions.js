@@ -499,6 +499,173 @@ async function main() {
   await goto("#detect", "() => !!document.getElementById('modesel')");
 
   /* ==================================================================
+     6. 控件视觉状态（尺寸 / hover / focus / 选中 / loading）
+     强制伪类后读计算样式，避免"只改 CSS 就宣称完成"
+     ================================================================== */
+  section("6. 控件视觉状态");
+  await send("DOM.enable");
+  await send("CSS.enable");
+  const styleOf = (sel) => waitExpr(`(() => {
+    var e = document.querySelector(${JSON.stringify(sel)});
+    if (!e) return null;
+    var s = getComputedStyle(e);
+    return { h: s.height, bg: s.backgroundColor, color: s.color,
+             shadow: s.boxShadow, outline: s.outlineStyle + " " + s.outlineWidth,
+             cursor: s.cursor, radius: s.borderRadius };
+  })()`, 8000);
+  const nodeOf = async (sel) => {
+    const doc = await send("DOM.getDocument", { depth: 1 });
+    const rootId = doc && doc.result && doc.result.root ? doc.result.root.nodeId : null;
+    if (!rootId) return null;
+    const q = await send("DOM.querySelector", { nodeId: rootId, selector: sel });
+    return q && q.result ? q.result.nodeId : null;
+  };
+  const forceState = async (sel, states) => {
+    const n = await nodeOf(sel);
+    if (n) await send("CSS.forcePseudoState", { nodeId: n, forcedPseudoClasses: states });
+    await sleep(180);
+  };
+
+  // 取到样式才断言；取不到按失败处理并带上原因，避免整个脚本因 TypeError 中断
+  const upS = (await styleOf("#upbtn")) || {};
+  const scanS = (await styleOf("#scanbtn")) || {};
+  const dlS = (await styleOf("#dlFrames")) || {};
+  check("主按钮高度 36 且蓝底白字",
+    upS.h === "36px" && upS.bg === "rgb(32, 107, 196)" && upS.color === "rgb(255, 255, 255)",
+    upS.h ? (upS.h + " · " + upS.bg + " · " + upS.color) : "未取到样式");
+  check("次级按钮与主按钮同高、不同色",
+    scanS.h === "36px" && scanS.bg === "rgb(255, 255, 255)" && scanS.bg !== upS.bg,
+    scanS.h ? (scanS.h + " · " + scanS.bg) : "未取到样式");
+  check("小尺寸按钮 32px", dlS.h === "32px", dlS.h || "未取到样式");
+
+  await forceState("#scanbtn", ["hover"]);
+  const scanHover = (await styleOf("#scanbtn")) || {};
+  check("次级按钮 hover 有底色反馈", !!scanHover.bg && scanHover.bg !== scanS.bg,
+    scanS.bg ? (scanS.bg + " → " + (scanHover.bg || "?")) : "未取到样式");
+  await forceState("#scanbtn", []);
+
+  await forceState("#upbtn", ["focus", "focus-visible"]);
+  const upFocus = (await styleOf("#upbtn")) || {};
+  check("按钮 focus-visible 有可见 outline",
+    !!upFocus.outline && upFocus.outline.indexOf("solid") >= 0, upFocus.outline || "未取到样式");
+  await forceState("#upbtn", []);
+
+  const segOn = (await styleOf("#modesel button.on")) || {};
+  const segBg = (await styleOf("#modesel")) || {};
+  check("分段控件选中项为白底 + 轻阴影",
+    segOn.bg === "rgb(255, 255, 255)" && segOn.shadow !== "none",
+    segOn.bg ? (segOn.bg + " · " + (segOn.shadow === "none" ? "无阴影" : "有阴影")) : "未取到样式");
+  check("分段控件底板与选中项有色差",
+    !!segBg.bg && segBg.bg !== segOn.bg, segBg.bg ? (segBg.bg + " vs " + segOn.bg) : "未取到样式");
+
+  const chipS = (await styleOf("#topState")) || {};
+  check("状态 Chip 不可点（cursor 非 pointer）",
+    !!chipS.cursor && chipS.cursor !== "pointer", chipS.cursor ? "cursor=" + chipS.cursor : "未取到样式");
+
+  // 3) 分段控件两档高度：默认 36 / is-lg 40，选项 28 / 32
+  const segBox = await waitExpr(`(() => {
+    var e = document.querySelector('#modesel');
+    var b = e && e.querySelector('button');
+    var v = document.querySelector('#modes');
+    var vb = v && v.querySelector('button');
+    if (!e || !b || !v || !vb) return null;
+    return { boxH: Math.round(e.getBoundingClientRect().height),
+             optH: Math.round(b.getBoundingClientRect().height),
+             vBoxH: Math.round(v.getBoundingClientRect().height),
+             vOptH: Math.round(vb.getBoundingClientRect().height),
+             cls: e.className };
+  })()`, 8000);
+  check("模型切换器 40 高 / 选项 32",
+    !!segBox && segBox.boxH === 40 && segBox.optH === 32 && segBox.cls.indexOf("is-lg") >= 0,
+    segBox ? (segBox.boxH + "/" + segBox.optH) : "未取到尺寸");
+  check("视图切换器 36 高 / 选项 28（与同级按钮齐平）",
+    !!segBox && segBox.vBoxH === 36 && segBox.vOptH === 28,
+    segBox ? (segBox.vBoxH + "/" + segBox.vOptH) : "未取到尺寸");
+  /* 分段控件在检测页，必须在 goto("#dataset") 之前量 */
+  const busyW = await waitExpr(`(() => {
+    var b = document.querySelector('#scanbtn');
+    if (!b) return null;
+    var w0 = b.getBoundingClientRect().width;
+    b.classList.add('is-busy');
+    var w1 = b.getBoundingClientRect().width;
+    b.classList.remove('is-busy');
+    var w2 = b.getBoundingClientRect().width;
+    return { w0: Math.round(w0), w1: Math.round(w1), w2: Math.round(w2) };
+  })()`, 8000);
+  check("loading 状态不改变按钮宽度",
+    busyW && busyW.w0 === busyW.w1 && busyW.w2 === busyW.w0,
+    busyW ? (busyW.w0 + " → " + busyW.w1 + " → " + busyW.w2) : "未取到宽度");
+
+  await goto("#dataset", "() => !!document.getElementById('dsSearch')");
+  const inS = await styleOf("#dsSearch");
+  const selS = await styleOf("#frPageSize");
+  check("搜索框与按钮同高 36", inS && inS.h === "36px", inS ? inS.h : "未取到样式");
+  check("下拉框同高 36", selS && selS.h === "36px", selS ? selS.h : "未取到样式");
+  const pagerIdx = await waitExpr(`(() => {
+    var e = document.querySelector('#frPager .fx-pager-idx');
+    return e ? e.textContent.trim() : null;
+  })()`, 8000);
+  check("分页有当前页徽标", !!pagerIdx, pagerIdx ? String(pagerIdx) : "未找到徽标");
+
+  /* ---- 本轮修复的回归锁：字号漂移 / 禁用态被变体盖掉 / 未定义变量 ---- */
+  // 1) <a class="fx-btn-sm"> 与 <button class="fx-btn-sm"> 必须同字号
+  //    （曾因 `.fx-app button { font: inherit }` 特异性压过 .fx-btn，按钮 13px、链接 12px）
+  const fsPair = await waitExpr(`(() => {
+    var a = document.querySelector('#dlFrames');
+    var b = [...document.querySelectorAll('button.fx-btn-sm')][0];
+    if (!a || !b) return null;
+    return { a: getComputedStyle(a).fontSize, b: getComputedStyle(b).fontSize,
+             ac: getComputedStyle(a).color, bc: getComputedStyle(b).color };
+  })()`, 8000);
+  check("同为 fx-btn-sm 的链接按钮与原生按钮字号一致",
+    !!fsPair && fsPair.a === fsPair.b, fsPair ? (fsPair.a + " vs " + fsPair.b) : "未取到字号");
+  check("下载按钮（<a>）不再被染成链接蓝",
+    !!fsPair && fsPair.ac === fsPair.bc, fsPair ? (fsPair.ac + " vs " + fsPair.bc) : "未取到颜色");
+
+  // 2) 禁用幽灵按钮的 hover 不得亮起（曾被子类 :hover 覆盖）
+  const disGhost = await waitExpr(`(() => {
+    var b = document.querySelector('#frPager button[disabled]');
+    if (!b) return null;
+    return { bg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color,
+             cursor: getComputedStyle(b).cursor, cls: b.className };
+  })()`, 8000);
+  const enGhost = await waitExpr(`(() => {
+    var b = document.querySelector('#frPager button:not([disabled])');
+    if (!b) return null;
+    return { bg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color };
+  })()`, 8000);
+  check("禁用分页按钮不响应 hover（幽灵态透明底、cursor not-allowed）",
+    !!disGhost && disGhost.bg === "rgba(0, 0, 0, 0)" && disGhost.cursor === "not-allowed",
+    disGhost ? (disGhost.bg + " · " + disGhost.cursor) : "未找到禁用按钮");
+  check("禁用与可用分页按钮文字色阶不同（不是只靠透明度）",
+    !!disGhost && !!enGhost && disGhost.color !== enGhost.color,
+    disGhost && enGhost ? (disGhost.color + " vs " + enGhost.color) : "未取到颜色");
+
+
+  // 4) --fx-r-md 必须真实生效（曾未定义，圆角按 0 渲染）
+  const libR = await waitExpr(`(() => {
+    var e = document.querySelector('.fx-libbar');
+    if (!e) return null;
+    var s = getComputedStyle(e);
+    return { r: s.borderTopLeftRadius, v: s.getPropertyValue('--fx-r-md').trim() };
+  })()`, 8000);
+  check("素材条圆角非 0 且 --fx-r-md 有定义",
+    !!libR && libR.r !== "0px" && !!libR.v, libR ? (libR.r + " / var=" + libR.v) : "未取到圆角");
+
+  // 5) 图标只有 14 / 16 两档（曾混入 17px）
+  const iconSizes = await waitExpr(`(() => {
+    var set = {};
+    [...document.querySelectorAll('.fx-ico')].forEach(function (i) {
+      var w = Math.round(i.getBoundingClientRect().width);
+      if (w > 0) set[w] = (set[w] || 0) + 1;
+    });
+    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+  })()`, 8000);
+  check("图标尺寸只有 14 / 16 两档",
+    Array.isArray(iconSizes) && iconSizes.every((w) => w === 14 || w === 16),
+    Array.isArray(iconSizes) ? iconSizes.join(" / ") : "未取到图标尺寸");
+
+  /* ==================================================================
      5. 报告
      ================================================================== */
   const totals = { PASS: 0, FAIL: 0, SKIP: 0 };

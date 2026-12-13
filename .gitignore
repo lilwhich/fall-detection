@@ -40,6 +40,12 @@ desktop.ini
 # 本地数据集（URFD 约 94 MB，按 README 自行下载；可用 FALL_URFD 指向别处）
 data/urfd/
 
+# 演示素材中的 URFD 片段及其产物：第三方数据集不随仓库分发（URFD 为学术研究用途）。
+# videos/labels.json 是元数据，照常入库；按 README「演示素材」一节的命令拷入即可复现。
+videos/urfd-*.mp4
+output/demo/urfd-*.json
+output/urfd-*
+
 # 深度学习训练输出（run 目录体积大，结论已固化到 acceptance/）
 dl_out/
 acceptance/logs/
@@ -53,3 +59,6 @@ acceptance/models/**/*.pt
 acceptance/models/**/*.npz
 *.pt
 *.npz
+
+# WorkBuddy 媒体索引副产物（截图预览生成）
+*.miora

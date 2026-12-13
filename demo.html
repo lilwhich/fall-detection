@@ -95,10 +95,10 @@
 
       <div class="fx-top-right">
         <span class="fx-chip" id="topState"><i class="fx-dot"></i><b>连接中</b></span>
-        <span class="fx-chip is-hide-sm" title="推理设备">
+        <span class="fx-chip is-plain is-hide-sm" title="推理设备">
           <svg class="fx-ico fx-ico-sm"><use href="#i-models"/></svg>CPU
         </span>
-        <span class="fx-chip is-hide-sm" id="topModel" title="当前检测算法">
+        <span class="fx-chip is-plain is-hide-sm" id="topModel" title="当前检测算法">
           <svg class="fx-ico fx-ico-sm"><use href="#i-wave"/></svg><b>规则系统</b>
         </span>
         <button class="fx-btn" id="scanbtn" title="处理放在 videos 目录但还没识别的视频">
@@ -208,6 +208,32 @@
 
       <!-- ===================== B. 视频检测工作台 ===================== -->
       <section id="pg-detect" class="fx-page">
+        <!-- 素材选择条：放在检测页最上方，进页面第一眼就能切换视频 -->
+        <div class="fx-libbar">
+          <div class="fx-videopick" id="libPick">
+            <button class="fx-pick-btn" id="libTrigger" aria-haspopup="listbox" aria-expanded="false">
+              <span class="fx-pick-thumb" id="libCurThumb"></span>
+              <span class="fx-pick-main">
+                <span class="fx-pick-name" id="libCurName">选择视频</span>
+                <span class="fx-pick-meta" id="libCurMeta">点击展开视频列表</span>
+              </span>
+              <svg class="fx-ico fx-ico-sm fx-pick-caret"><use href="#i-right"/></svg>
+            </button>
+            <div class="fx-pick-pop" id="libPop" role="listbox" aria-label="视频列表">
+              <div class="fx-videolist" id="tabs"></div>
+            </div>
+          </div>
+          <div class="fx-libbar-note" id="libNote"></div>
+          <div class="fx-libbar-actions">
+            <span class="fx-chip is-hide-sm" title="视频库总段数">
+              <svg class="fx-ico fx-ico-sm"><use href="#i-dataset"/></svg><b id="libCount">0</b> 段
+            </span>
+            <button class="fx-btn fx-btn-sm" id="libUpload" title="上传视频">
+              <svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>上传
+            </button>
+          </div>
+        </div>
+
         <div class="fx-detect">
 
           <div class="fx-stack">
@@ -216,7 +242,7 @@
                 <h3><svg class="fx-ico"><use href="#i-detect"/></svg>监控画面</h3>
                 <span class="fx-mon-tag" id="monName">未选择</span>
                 <span class="fx-mon-tag" id="monSpec">—</span>
-                <div class="fx-seg" id="modes" style="margin-left:auto">
+                <div class="fx-seg is-dark" id="modes" style="margin-left:auto">
                   <button data-m="feature" class="on">特征特写</button>
                   <button data-m="sidebyside">分屏对照</button>
                 </div>
@@ -227,7 +253,7 @@
                 <div class="fx-video-empty" id="videoEmpty">
                   尚未选择视频
                   <small style="display:block;font-size:11.5px;opacity:.75;margin-top:6px">
-                    从右侧视频库选择，或直接把视频文件拖入窗口
+                    从上方下拉选择素材，或直接把视频文件拖入窗口
                   </small>
                 </div>
               </div>
@@ -250,11 +276,11 @@
               </div>
 
               <div class="fx-monitor-foot">
-                <button class="fx-btn fx-btn-sm is-ghost" id="playPause" style="color:var(--fx-mon-ink)" title="播放 / 暂停">
+                <button class="fx-btn fx-btn-sm is-mon-primary" id="playPause" title="播放 / 暂停">
                   <svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg><span id="playPauseText">播放</span>
                 </button>
-                <button class="fx-btn fx-btn-sm is-ghost" id="prevEv" style="color:var(--fx-mon-ink)" title="上一个事件">上一事件</button>
-                <button class="fx-btn fx-btn-sm is-ghost" id="nextEv" style="color:var(--fx-mon-ink)" title="下一个事件">下一事件</button>
+                <button class="fx-btn fx-btn-sm" id="prevEv" title="上一个事件">上一事件</button>
+                <button class="fx-btn fx-btn-sm" id="nextEv" title="下一个事件">下一事件</button>
                 <span class="fx-meta-text" id="meta"></span>
               </div>
             </div>
@@ -278,7 +304,7 @@
                 <span class="fx-card-sub" id="modeBadge">—</span>
               </div>
               <div class="fx-card-body">
-                <div class="fx-seg" id="modesel" style="width:100%;justify-content:space-between">
+                <div class="fx-seg is-block is-lg" id="modesel">
                   <button data-mode="rule" class="on">规则系统</button>
                   <button data-mode="mlp">MLP</button>
                   <button data-mode="tcn">TCN</button>
@@ -349,18 +375,6 @@
                 </div>
                 <div class="fx-evlist" id="evlist" style="margin-top:8px"></div>
               </div>
-            </div>
-
-            <div class="fx-card">
-              <div class="fx-card-head">
-                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-dataset"/></svg>视频库</div>
-                <div class="fx-card-tools">
-                  <button class="fx-btn fx-btn-sm" id="libUpload" title="上传视频">
-                    <svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>上传
-                  </button>
-                </div>
-              </div>
-              <div class="fx-videolist" id="tabs"></div>
             </div>
           </div>
         </div>
@@ -466,7 +480,7 @@
           </div>
           <div class="fx-filter-bar">
             <div class="fx-field" style="width:180px">
-              <input class="fx-input" id="dsSearch" placeholder="按序列名搜索…">
+              <input class="fx-input is-search" id="dsSearch" placeholder="按序列名搜索…">
             </div>
             <div class="fx-field" style="width:180px">
               <select class="fx-select" id="dsClass">
@@ -518,7 +532,7 @@
           </div>
           <div class="fx-card-body is-flush">
             <div class="fx-table-wrap is-scroll" style="max-height:560px">
-              <table class="fx-table is-compact">
+              <table class="fx-table is-compact is-dense">
                 <thead id="frHead"></thead>
                 <tbody id="frTable"><tr><td class="fx-empty">加载中…</td></tr></tbody>
               </table>
@@ -575,7 +589,7 @@
           <div class="fx-card-head">
             <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>窗口级 Macro-F1 对比</div>
             <div class="fx-card-tools">
-              <div class="fx-tabs" style="border:0;padding:0" id="expTabs">
+              <div class="fx-tabs is-seg" id="expTabs">
                 <button class="fx-tab on" data-subset="验收子集 10 段">验收子集（10 段）</button>
                 <button class="fx-tab" data-subset="URFD 全量 70 段">URFD 全量（70 段）</button>
               </div>
@@ -646,7 +660,7 @@
 
       <!-- ===================== F. 系统设置 ===================== -->
       <section id="pg-settings" class="fx-page">
-        <div class="fx-grid fx-grid-2" style="align-items:start">
+        <div class="fx-grid fx-grid-2 is-top">
           <div class="fx-card">
             <div class="fx-card-head">
               <div class="fx-card-title"><svg class="fx-ico"><use href="#i-models"/></svg>运行环境</div>

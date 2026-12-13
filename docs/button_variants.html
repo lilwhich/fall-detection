@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FallGuard · 控件规范（内部参考页，不在导航内）</title>
+<link rel="stylesheet" href="../assets/vendor/tabler/tabler.min.css">
+<link rel="stylesheet" href="../assets/css/app.css">
+<style>
+  /* 本页只用于核对控件规范，不参与演示台导航 */
+  body { background: var(--fx-bg); font-family: var(--fx-font); color: var(--fx-ink); margin: 0; }
+  .bd-wrap { max-width: 1080px; margin: 0 auto; padding: 28px 24px 60px; }
+  .bd-h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 0 0 4px; }
+  .bd-sub { font-size: 12.5px; color: var(--fx-ink-3); margin-bottom: 22px; }
+  .bd-sec { background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: var(--fx-r);
+            padding: 16px 18px 18px; margin-bottom: 16px; }
+  .bd-sec h2 { font-size: 13.5px; font-weight: 620; margin: 0 0 2px; }
+  .bd-sec p { font-size: 11.5px; color: var(--fx-ink-3); margin: 0 0 14px; line-height: 1.6; }
+  .bd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .bd-row + .bd-row { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--fx-line); }
+  .bd-label { width: 118px; flex: none; font-size: 11.5px; color: var(--fx-ink-3); }
+  .bd-dark { background: var(--fx-mon); border: 1px solid #1a2836; border-radius: var(--fx-r); padding: 16px 18px; }
+  .bd-dark .bd-row + .bd-row { border-top-color: #1f2f3f; }
+  .bd-dark .bd-label { color: var(--fx-mon-ink-2); }
+  .bd-code { font-family: var(--fx-font-mono); font-size: 11px; color: var(--fx-ink-3); }
+  .bd-old .fx-btn { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 6px;
+                    box-shadow: none; font-weight: 500; }
+  .bd-old .fx-btn-sm { height: 26px; padding: 0 8px; font-size: 11.5px; }
+  .bd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4v12"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4v12"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13 -8z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></symbol>
+</svg>
+
+<div class="bd-wrap">
+  <div class="bd-h1">控件规范 · Button Variants</div>
+  <div class="bd-sub">内部核对用，不进入演示台导航。所有样式来自 <span class="bd-code">assets/css/app.css</span> 的 <span class="bd-code">.fx-btn / .fx-icon-btn / .fx-seg / .fx-chip / .fx-badge</span>。</div>
+
+  <div class="bd-sec">
+    <h2>1. 语义层级</h2>
+    <p>一屏内 primary 最多一个；破坏性操作必须与普通按钮同形不同色。</p>
+    <div class="bd-row"><span class="bd-label">Primary</span>
+      <button class="fx-btn is-primary"><svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>添加视频</button>
+      <button class="fx-btn is-primary">立即推理</button>
+      <button class="fx-btn is-primary" disabled>处理中</button>
+    </div>
+    <div class="bd-row"><span class="bd-label">Secondary</span>
+      <button class="fx-btn"><svg class="fx-ico fx-ico-sm"><use href="#i-download"/></svg>Excel</button>
+      <button class="fx-btn">逐帧 CSV</button>
+      <button class="fx-btn" disabled>无数据</button>
+    </div>
+    <div class="bd-row"><span class="bd-label">Ghost</span>
+      <button class="fx-btn is-ghost">上一事件</button>
+      <button class="fx-btn is-ghost"><svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>刷新</button>
+      <button class="fx-btn is-ghost" disabled>不可用</button>
+    </div>
+    <div class="bd-row"><span class="bd-label">Danger</span>
+      <button class="fx-btn is-danger"><svg class="fx-ico fx-ico-sm"><use href="#i-x"/></svg>删除视频</button>
+      <button class="fx-btn is-danger">清除记录</button>
+    </div>
+    <div class="bd-row"><span class="bd-label">Loading</span>
+      <button class="fx-btn is-primary is-busy">立即推理</button>
+      <button class="fx-btn is-busy">刷新</button>
+    </div>
+    <div class="bd-row"><span class="bd-label">Icon</span>
+      <button class="fx-icon-btn" title="刷新"><svg class="fx-ico"><use href="#i-refresh"/></svg></button>
+      <button class="fx-icon-btn" title="删除"><svg class="fx-ico"><use href="#i-x"/></svg></button>
+      <button class="fx-icon-btn" title="播放"><svg class="fx-ico"><use href="#i-play"/></svg></button>
+      <button class="fx-icon-btn" title="禁用" disabled><svg class="fx-ico"><use href="#i-x"/></svg></button>
+      <span class="bd-code">36×36 · 小号 32×32</span>
+    </div>
+  </div>
+
+  <div class="bd-sec">
+    <h2>2. 尺寸</h2>
+    <p>Large 40 / Default 36 / Small 32，与输入框、下拉共用同一高度梯度。</p>
+    <div class="bd-row">
+      <button class="fx-btn fx-btn-lg is-primary">Large 40</button>
+      <button class="fx-btn">Default 36</button>
+      <button class="fx-btn fx-btn-sm">Small 32</button>
+      <input class="fx-input" style="width:160px" placeholder="输入框 36">
+      <select class="fx-select" style="width:140px"><option>下拉 36</option></select>
+    </div>
+  </div>
+
+  <div class="bd-sec">
+    <h2>3. 分段控件（模型切换）</h2>
+    <p>底板 + 白底选中 + 品牌描边；三选项等宽时用 <span class="bd-code">is-block</span>。权重缺失不是「未选中」：虚线底纹 + 红点 + help 光标。</p>
+    <div class="bd-row"><span class="bd-label">默认</span>
+      <div class="fx-seg"><button class="on">规则系统</button><button>MLP</button><button>TCN</button></div>
+      <div class="fx-seg"><button>规则系统</button><button class="on">MLP</button><button>TCN</button></div>
+    </div>
+    <div class="bd-row"><span class="bd-label">等宽 100%</span>
+      <div class="fx-seg is-block" style="max-width:360px"><button class="on">规则系统</button><button>MLP</button><button>TCN</button></div>
+    </div>
+    <div class="bd-row"><span class="bd-label">is-lg（模型切换器）</span>
+      <div class="fx-seg is-block is-lg" style="max-width:360px"><button class="on">规则系统</button><button>MLP</button><button>TCN</button></div>
+      <span class="bd-code">40 高 / 选项 32 / 13px</span>
+    </div>
+    <div class="bd-row"><span class="bd-label">紧凑（默认 36）</span>
+      <div class="fx-seg"><button class="on">验收子集</button><button>URFD 全量</button></div>
+      <span class="bd-code">选项 28 / 12px，与 36px 按钮齐平</span>
+    </div>
+    <div class="bd-row"><span class="bd-label">权重缺失</span>
+      <div class="fx-seg"><button class="on">规则系统</button><button class="is-missing">MLP</button><button class="is-missing">TCN</button></div>
+      <span class="bd-code">点击仍会给出缺失原因</span>
+    </div>
+  </div>
+
+  <div class="bd-sec">
+    <h2>4. 状态与徽标</h2>
+    <p>Chip 只读（不可点、无 hover）；Badge 用 5px 微圆角，状态色与语义一一对应。</p>
+    <div class="bd-row"><span class="bd-label">Chip</span>
+      <span class="fx-chip is-ok"><i class="fx-dot"></i><b>服务在线</b></span>
+      <span class="fx-chip is-bad"><i class="fx-dot"></i><b>连接失败</b></span>
+      <span class="fx-chip is-plain">CPU</span>
+      <span class="fx-chip is-plain"><b>规则系统</b></span>
+    </div>
+    <div class="bd-row"><span class="bd-label">Badge</span>
+      <span class="fx-badge is-ok"><i class="fx-dot"></i>正常</span>
+      <span class="fx-badge is-warn">未检出</span>
+      <span class="fx-badge is-suspect">2 条待核</span>
+      <span class="fx-badge is-fall">3 次</span>
+      <span class="fx-badge is-brand">1 / 5</span>
+      <span class="fx-badge is-line">+1</span>
+    </div>
+  </div>
+
+  <div class="bd-dark">
+    <h2 style="color:#dce8f6;font-size:13.5px;margin:0 0 2px">5. 深色监控区</h2>
+    <p style="color:var(--fx-mon-ink-2);font-size:11.5px;margin:0 0 14px">同一套语义，底色与描边换成暗色阶梯；播放键用品牌蓝突出。</p>
+    <div class="bd-row"><span class="bd-label">控件</span>
+      <button class="fx-btn fx-btn-sm is-mon-primary"><svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg>播放</button>
+      <button class="fx-btn fx-btn-sm">上一事件</button>
+      <button class="fx-btn fx-btn-sm">下一事件</button>
+      <div class="fx-seg is-dark"><button class="on">特征特写</button><button>分屏对照</button></div>
+    </div>
+  </div>
+
+  <div class="bd-sec bd-old" style="margin-top:16px">
+    <h2>6. 改造前（对照）</h2>
+    <p>旧规范：默认 30px、小号 26px、圆角 6px、无阴影、disabled 仅靠整体透明度，选中态只换底色。</p>
+    <div class="bd-row">
+      <button class="fx-btn is-primary" style="background:#206bc4;border-color:#206bc4;box-shadow:none">添加视频</button>
+      <button class="fx-btn" style="box-shadow:none">Excel</button>
+      <button class="fx-btn" disabled style="opacity:.5;background:#f5f7fa;color:#17212f">无数据</button>
+      <button class="fx-btn is-danger" style="box-shadow:none">删除视频</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

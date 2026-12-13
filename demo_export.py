@@ -187,6 +187,18 @@ def run(path, outdir, cb=None):
         else:
             item.update(label="疑似倒地", gate="否决")
             rejected_out.append(item)
+    # 同一检测事件可能被相邻两个「倒地」段各匹配一次（段被短暂站起打断时会这样），
+    # 按时刻去重保留首条，否则页面会把 1 次跌倒显示成 2 次。0.2s 内不可能有两次独立跌倒。
+    def dedup(items):
+        out = []
+        for it in items:
+            if any(abs(it["t"] - u["t"]) < 0.2 for u in out):
+                continue
+            out.append(it)
+        return out
+
+    events = dedup(events)
+    rejected_out = dedup(rejected_out)
     events.sort(key=lambda x: x["t"])
     rejected_out.sort(key=lambda x: x["t"])
 

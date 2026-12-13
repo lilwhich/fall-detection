@@ -1,0 +1,51 @@
+{
+  "_comment": "演示素材的真实标签与来源。truth: fall=真实跌倒, adl=日常活动（不应报警）。由人工按数据集官方标注登记，处理流程不会改写本文件；上传的新视频无对应条目时不显示标签。规则/深度列的数字均来自本机实测（URFD rgb 裁切版，320x240/30fps）。",
+  "1": {
+    "truth": "fall",
+    "truth_label": "跌倒",
+    "source": "课内实测 1.mp4",
+    "note": "近景后倒，30fps/3.03s；MediaPipe 姿态覆盖率仅 34.1%，用于演示上游失败与可信度熔断"
+  },
+  "2": {
+    "truth": "fall",
+    "truth_label": "跌倒",
+    "source": "课内实测 2.mp4",
+    "note": "近景前扑，25fps/2.00s；姿态覆盖 100%，规则 1.08s、MLP/TCN 1.20s"
+  },
+  "urfd-fall-06-cam0": {
+    "truth": "fall",
+    "truth_label": "跌倒",
+    "source": "URFD fall-06-cam0（rgb 裁切版，320x240/30fps）",
+    "note": "一次快速后倒，规则 1.30s 检出 1 次（B 路过门控），MLP/TCN 各 1 次"
+  },
+  "urfd-fall-09-cam0": {
+    "truth": "fall",
+    "truth_label": "跌倒",
+    "source": "URFD fall-09-cam0（rgb 裁切版，320x240/30fps）",
+    "note": "先行走后倒地，规则报 2 次确认（4.17s B、5.73s A，间隔 1.56s 超过融合窗 1.0s 未合并）+1 条形态推断；MLP/TCN 各 1 次"
+  },
+  "urfd-fall-03-cam0": {
+    "truth": "fall",
+    "truth_label": "跌倒",
+    "source": "URFD fall-03-cam0（rgb 裁切版，320x240/30fps，GT 躺地 5.9s）",
+    "note": "7.17s 长段，规则报 3 次：5.97s 为真阳性，3.13s、4.77s 是提前误报（error_analysis 记为 fall_extra）；MLP/TCN 各 1 次"
+  },
+  "urfd-fall-20-cam0": {
+    "truth": "fall",
+    "truth_label": "跌倒",
+    "source": "URFD fall-20-cam0（rgb 裁切版，320x240/30fps）",
+    "note": "低能量慢速倒地（能量峰值 1.48），规则 1.60s 仍检出；MLP/TCN 各 1 次"
+  },
+  "urfd-adl-34-cam0": {
+    "truth": "adl",
+    "truth_label": "日常活动",
+    "source": "URFD adl-34-cam0（rgb 裁切版，320x240/30fps）",
+    "note": "主动躺下、能量峰值 10.15（本批最高）：规则 0 次门控确认，2 条仅形态推断（未参与）；MLP/TCN 均 0 次"
+  },
+  "urfd-adl-35-cam0": {
+    "truth": "adl",
+    "truth_label": "日常活动",
+    "source": "URFD adl-35-cam0（rgb 裁切版，320x240/30fps）",
+    "note": "9.33s 多次主动躺下：规则 1 次误报（0.73s B 路过门控，error_analysis 有记录）+2 条形态推断；MLP/TCN 均 0 次"
+  }
+}

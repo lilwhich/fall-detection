@@ -445,10 +445,29 @@ def system_payload():
     }
 
 
+def _video_labels():
+    """读取 videos/labels.json（素材真实标签与来源）。
+
+    登记表独立于 demo JSON：处理流程会重写 demo JSON，写在里面的标注会被覆盖。
+    文件缺失或格式异常时返回空表，前端不显示标签，不影响列表本身。
+    """
+    p = os.path.join(VIDEOS, "labels.json")
+    if not os.path.isfile(p):
+        return {}
+    try:
+        with open(p, encoding="utf-8") as f:
+            raw = json.load(f)
+    except Exception:
+        return {}
+    return {k: v for k, v in raw.items()
+            if isinstance(v, dict) and not k.startswith("_")}
+
+
 def list_videos():
     items = []
     if not os.path.isdir(DEMODIR):
         return items
+    labels = _video_labels()
     for fn in os.listdir(DEMODIR):
         if not fn.endswith(".json"):
             continue
@@ -477,17 +496,27 @@ def list_videos():
             "fps": d.get("fps", 0),
             "w": d.get("w", 0), "h": d.get("h", 0),
             "fall_count": d.get("fall_count", 0),
+            "confirmed_count": len([e for e in (d.get("events") or [])
+                                    if e.get("gate") != "未参与"]),
             "events": d.get("events", []),
             "segments": d.get("segments", []),
             "created": d.get("created") or os.path.getmtime(fp),
+            # 真实标签仅来自人工登记表；未登记的（含用户上传）不返回，前端不显示
+            "truth": (labels.get(name) or {}).get("truth"),
+            "truth_label": (labels.get(name) or {}).get("truth_label"),
+            "source": (labels.get(name) or {}).get("source"),
+            "note": (labels.get(name) or {}).get("note"),
         })
 
     def sort_key(it):
-        # 数字名(1/2)按序在前，其余按新到旧
+        # 数字名(1/2)按序在前；有真值登记的按「跌倒 → 日常 → 名称」；
+        # 其余（用户上传的）仍按新到旧，避免刚上传的沉到列表底部
         n = it["id"]
         if n.isdigit():
-            return (0, int(n), 0)
-        return (1, 0, -it["created"])
+            return (0, int(n), "")
+        if it.get("truth"):
+            return (1, {"fall": 0, "adl": 1}.get(it["truth"], 2), n)
+        return (2, 0, -it["created"])
 
     items.sort(key=sort_key)
     return items
