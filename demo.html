@@ -148,38 +148,21 @@
           </div>
         </div>
 
-        <div class="fx-grid fx-grid-2" style="margin-top:16px">
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-detect"/></svg>最近处理的视频</div>
-              <div class="fx-card-tools">
-                <button class="fx-btn fx-btn-sm" id="ovRefresh">
-                  <svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>刷新
-                </button>
-              </div>
-            </div>
-            <div class="fx-card-body is-flush">
-              <div id="ovVideos"><div class="fx-empty">加载中…</div></div>
+        <div class="fx-card">
+          <div class="fx-card-head">
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-detect"/></svg>最近处理的视频</div>
+            <div class="fx-card-tools">
+              <button class="fx-btn fx-btn-sm" id="ovRefresh">
+                <svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>刷新
+              </button>
             </div>
           </div>
-
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>最近检测记录</div>
-              <span class="fx-card-sub">来自后台任务队列（本次运行）</span>
-            </div>
-            <div class="fx-card-body is-flush">
-              <div class="fx-table-wrap">
-                <table class="fx-table is-compact">
-                  <thead><tr><th>视频</th><th>算法</th><th>状态</th><th class="is-num">耗时</th></tr></thead>
-                  <tbody id="ovJobs"><tr><td colspan="4" class="fx-empty">加载中…</td></tr></tbody>
-                </table>
-              </div>
-            </div>
+          <div class="fx-card-body is-flush">
+            <div id="ovVideos"><div class="fx-empty">加载中…</div></div>
           </div>
         </div>
 
-        <div class="fx-grid fx-grid-2" style="margin-top:16px">
+        <div class="fx-grid fx-grid-2">
           <div class="fx-card">
             <div class="fx-card-head">
               <div class="fx-card-title"><svg class="fx-ico"><use href="#i-alert"/></svg>最近跌倒事件</div>
@@ -197,12 +180,29 @@
           </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-settings"/></svg>系统运行信息</div>
-            <span class="fx-card-sub" id="ovSysTime">—</span>
+        <div class="fx-grid fx-grid-2">
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>最近检测记录</div>
+              <span class="fx-card-sub">来自后台任务队列（本次运行）</span>
+            </div>
+            <div class="fx-card-body is-flush">
+              <div class="fx-table-wrap">
+                <table class="fx-table is-compact">
+                  <thead><tr><th>视频</th><th>算法</th><th>状态</th><th class="is-num">耗时</th></tr></thead>
+                  <tbody id="ovJobs"><tr><td colspan="4" class="fx-empty">加载中…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
           </div>
-          <div class="fx-card-body"><div id="ovSys">加载中…</div></div>
+
+          <div class="fx-card">
+            <div class="fx-card-head">
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-settings"/></svg>系统运行信息</div>
+              <span class="fx-card-sub" id="ovSysTime">—</span>
+            </div>
+            <div class="fx-card-body"><div id="ovSys">加载中…</div></div>
+          </div>
         </div>
       </section>
 
@@ -379,7 +379,7 @@
           </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
             <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>逐帧指标曲线</div>
             <span class="fx-card-sub">横轴时间(s) · 竖线=跌倒事件 · 鼠标悬停读数 · 白色游标跟随播放</span>
@@ -423,7 +423,7 @@
           </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
             <div class="fx-card-title"><svg class="fx-ico"><use href="#i-wave"/></svg>三分类概率曲线</div>
             <span class="fx-card-sub" id="probSub">切换到 MLP 或 TCN 后显示真实推理概率</span>
@@ -435,7 +435,7 @@
           </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
             <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>动作事件日志</div>
             <span class="fx-card-sub">点击任意行可跳转到该时刻</span>
@@ -544,7 +544,7 @@
 
       <!-- ===================== D. 模型中心 ===================== -->
       <section id="pg-models" class="fx-page">
-        <div class="fx-note" style="margin-bottom:16px">
+        <div class="fx-note">
           <svg class="fx-ico"><use href="#i-alert"/></svg>
           <div>
             本页「实验指标」来自离线交叉验证（历史实验），「实时反应」来自当前视频的真实前向推理，
@@ -553,11 +553,11 @@
           </div>
         </div>
 
-        <div class="fx-grid fx-grid-3" id="modelCards">
+        <div class="fx-grid fx-grid-3 is-fill" id="modelCards">
           <div class="fx-card"><div class="fx-card-body"><div class="fx-empty">加载中…</div></div></div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
             <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>模型性能对比</div>
             <span class="fx-card-sub">同一数据、同一折划分、同一标签口径</span>
@@ -605,7 +605,7 @@
           </div>
         </div>
 
-        <div class="fx-grid fx-grid-2" style="margin-top:16px">
+        <div class="fx-grid fx-grid-2">
           <div class="fx-card">
             <div class="fx-card-head">
               <div class="fx-card-title">混淆矩阵</div>
@@ -633,7 +633,7 @@
           </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
             <div class="fx-card-title">实验档案</div>
             <span class="fx-card-sub" id="expMeta">—</span>
@@ -660,7 +660,7 @@
 
       <!-- ===================== F. 系统设置 ===================== -->
       <section id="pg-settings" class="fx-page">
-        <div class="fx-grid fx-grid-2 is-top">
+        <div class="fx-grid fx-grid-2">
           <div class="fx-card">
             <div class="fx-card-head">
               <div class="fx-card-title"><svg class="fx-ico"><use href="#i-models"/></svg>运行环境</div>
@@ -670,29 +670,29 @@
 
           <div class="fx-card">
             <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-check"/></svg>依赖检查</div>
-              <span class="fx-card-sub">只读探测，不提供修改入口</span>
+              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-folder"/></svg>路径与配置</div>
+              <span class="fx-card-sub">相对包根目录；个人绝对路径不写入前端</span>
             </div>
-            <div class="fx-card-body is-flush">
-              <div class="fx-table-wrap">
-                <table class="fx-table is-compact">
-                  <thead><tr><th>依赖项</th><th>状态</th><th>说明</th></tr></thead>
-                  <tbody id="sysChecks"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
-                </table>
-              </div>
-            </div>
+            <div class="fx-card-body"><dl class="fx-dl" id="sysPaths"><div class="fx-empty">加载中…</div></dl></div>
           </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-folder"/></svg>路径与配置</div>
-            <span class="fx-card-sub">相对包根目录；个人绝对路径不写入前端</span>
+            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-check"/></svg>依赖检查</div>
+            <span class="fx-card-sub">只读探测，不提供修改入口</span>
           </div>
-          <div class="fx-card-body"><dl class="fx-dl" id="sysPaths"><div class="fx-empty">加载中…</div></dl></div>
+          <div class="fx-card-body is-flush">
+            <div class="fx-table-wrap">
+              <table class="fx-table is-compact">
+                <thead><tr><th>依赖项</th><th>状态</th><th>说明</th></tr></thead>
+                <tbody id="sysChecks"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
             <div class="fx-card-title"><svg class="fx-ico"><use href="#i-settings"/></svg>规则系统参数（只读）</div>
             <span class="fx-card-sub">改动需同步 <code>fall_detect.CFG</code> / 文档 / 回归测试</span>
@@ -707,7 +707,7 @@
           </div>
         </div>
 
-        <div class="fx-card" style="margin-top:16px">
+        <div class="fx-card">
           <div class="fx-card-head">
             <div class="fx-card-title">关于界面</div>
           </div>

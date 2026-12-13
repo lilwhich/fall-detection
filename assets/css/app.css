@@ -312,6 +312,11 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-page.on { display: block; animation: fx-fade .16s ease; }
 @keyframes fx-fade { from { opacity: .35; } to { opacity: 1; } }
 
+/* 页面纵向节奏：页面内相邻块之间统一 16px。
+   取代此前散落在 HTML 里的 style="margin-top:16px" / margin-bottom:16px，
+   也修掉了数据集页两张卡之间间距为 0 的问题。 */
+.fx-page > * + * { margin-top: var(--fx-s4); }
+
 /* ---------------------------------------------------------------- 按钮
    四种语义：primary（页面主操作，一屏内最多一个）/ secondary（默认）/
    ghost（行内次要操作）/ danger（破坏性操作）。
@@ -523,10 +528,10 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   border-bottom: 1px solid var(--fx-line);
   min-height: 44px;
 }
-.fx-card-title { font-size: var(--fx-fs-h2); font-weight: 620; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+.fx-card-title { font-size: var(--fx-fs-h2); font-weight: 620; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fx-card-title .fx-ico { color: var(--fx-ink-3); }
-.fx-card-sub { font-size: var(--fx-fs-xs); color: var(--fx-ink-3); font-weight: 400; }
-.fx-card-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.fx-card-sub { font-size: var(--fx-fs-xs); color: var(--fx-ink-3); font-weight: 400; min-width: 0; }
+.fx-card-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 .fx-card-body { padding: 14px; }
 .fx-card-body.is-flush { padding: 0; }
 .fx-card-body.is-tight { padding: 10px 14px; }
@@ -537,12 +542,29 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 }
 
 /* 栅格 */
-.fx-grid { display: grid; gap: var(--fx-s4); }
+.fx-grid { display: grid; gap: var(--fx-s4); align-items: start; }
 .fx-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fx-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fx-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-/* 行内卡片各自按内容高度收尾（设置页：左右两卡内容量差很多，拉伸会留大片空白） */
+/* 默认按内容收尾：卡片不再被拉伸到同行最高者。
+   此前只有 .is-top 不拉伸，导致总览「最近检测记录」这类空态卡被撑到 400px、
+   里面只有一行字。确实需要等高的对比组（如模型中心三卡）显式加 .is-fill。
+   .is-top 是历史别名，语义已与默认一致，保留以兼容已有标记。 */
+.fx-grid.is-fill { align-items: stretch; }
 .fx-grid.is-top { align-items: start; }
+/* 总览视频墙：列数只取 8 的约数（8 / 4 / 2），8 段素材才能排满整行不留残行。
+   不用 auto-fill：1440 宽下会排成 6+2，第二行缺一大块。
+   缩略图高度固定 96px（JS 内联），列宽 190~280px 时裁切比例 2:1~2.9:1，
+   与改造前一致，不会把画面里的人裁掉。 */
+.fx-vidgrid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--fx-s3);
+  padding: var(--fx-s4);
+  align-items: stretch;
+}
+@media (min-width: 1800px) {
+  .fx-vidgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
 .fx-stack { display: flex; flex-direction: column; gap: var(--fx-s4); }
 .fx-row { display: flex; align-items: center; gap: 8px; }
 .fx-row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1004,7 +1026,7 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 /* 检测页顶部的素材选择条（整页宽，进页面第一眼就能换视频） */
 .fx-libbar {
   display: flex; align-items: center; gap: 12px;
-  margin-bottom: 14px; padding: 8px 12px 8px 8px;
+  padding: 8px 12px 8px 8px;
   background: var(--fx-surface); border: 1px solid var(--fx-line);
   border-radius: var(--fx-r-md);
 }
@@ -1150,6 +1172,7 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   .fx-detect-side { grid-template-columns: minmax(0, 1fr); }
   .fx-charts { grid-template-columns: minmax(0, 1fr); }
   .fx-grid-2, .fx-grid-3, .fx-grid-4 { grid-template-columns: minmax(0, 1fr); }
+  .fx-vidgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fx-kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   .fx-barrow { grid-template-columns: 84px minmax(0, 1fr); }
   .fx-barrow-val { grid-column: 2; text-align: left; }

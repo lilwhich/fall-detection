@@ -92,7 +92,7 @@
     if (!box) return;
     if (!videos.length) { box.innerHTML = emptyBox("视频库为空，上传后这里会出现最近处理的视频", "i-detect"); return; }
     var list = videos.slice(0, 8);
-    box.innerHTML = '<div class="fx-grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;padding:12px">' +
+    box.innerHTML = '<div class="fx-grid fx-vidgrid">' +
       list.map(function (v) {
         var poster = v.poster ? '<img src="' + FX.esc(v.poster) + '" alt="" style="width:100%;height:96px;object-fit:cover;display:block;background:#0c141f">'
           : '<div style="width:100%;height:96px;background:#0c141f;display:grid;place-items:center;color:#7f95b3;font-size:11px">无预览图</div>';
