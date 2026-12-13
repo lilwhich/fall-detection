@@ -221,7 +221,7 @@
     if (empty) empty.style.display = "";
     FX.$("tl").querySelectorAll(".fx-seg,.fx-evmark").forEach(function (e) { e.remove(); });
     FX.$("dur").textContent = "—";
-    FX.$("st").textContent = "—";
+    FX.$("st").textContent = "暂无视频";
     FX.$("st").style.color = "var(--fx-idle)";
     FX.$("cnt").textContent = "0";
     FX.$("monName").textContent = "未选择";
@@ -331,6 +331,14 @@
     elFeature = FX.$("vf");
     if (!elVideo) return;
 
+    // 把视频真实宽高比写给所在舞台，CSS 据此让元素框贴合画面（object-fit:contain
+    // 保证画面完整、不裁切人体），画面以外区域由机身色填充。
+    function applyAspect(v) {
+      if (!v || !v.videoWidth || !v.videoHeight) return;
+      var stage = v.closest(".fx-video-stage");
+      if (stage) stage.style.setProperty("--fx-ar", (v.videoWidth / v.videoHeight).toFixed(4));
+    }
+
     elVideo.addEventListener("play", function () { if (elFeature && elFeature.src) elFeature.play().catch(function () {}); });
     elVideo.addEventListener("pause", function () { if (elFeature && elFeature.src) elFeature.pause(); });
     elVideo.addEventListener("seeking", syncFeature);
@@ -340,11 +348,13 @@
     });
     elVideo.addEventListener("loadedmetadata", function () {
       if (elVideo.currentTime < 0.02) { try { elVideo.currentTime = 0.04; } catch (e) {} }
+      applyAspect(elVideo);
       updatePlayBtn();
     });
     elVideo.addEventListener("play", updatePlayBtn);
     elVideo.addEventListener("pause", updatePlayBtn);
     elFeature.addEventListener("loadedmetadata", function () {
+      applyAspect(elFeature);
       syncFeature();
       if (elVideo && !elVideo.paused) elFeature.play().catch(function () {});
     });
@@ -627,14 +637,18 @@
         if (v) v.textContent = "—";
       });
       if (box) { box.classList.add("is-off"); box.style.opacity = ".38"; }
-      // 关键：模型未运行时必须把大字状态与报警徽标一并清掉，
-      // 否则切到 MLP 后仍显示规则系统的「正常活动」，看起来像模型给了结论。
-      var stEl = FX.$("st");
-      if (stEl) {
-        stEl.textContent = S.MODE === "rule" ? "—" : "未运行";
-        stEl.style.color = "var(--fx-ink-3)";
+      // 规则系统是确定性判定，tickOnce 已经写好大字状态与报警徽标，这里绝不能覆盖
+      // （此前无条件清掉，导致规则系统的判定与跌倒报警永远显示不出来）。
+      // 只有切到模型（MLP / TCN）且尚未推理时，才需要把残留的规则系统结论清掉，
+      // 否则会看起来像模型给了结论。
+      if (S.MODE !== "rule") {
+        var stEl = FX.$("st");
+        if (stEl) {
+          stEl.textContent = "未运行";
+          stEl.style.color = "var(--fx-ink-3)";
+        }
+        if (FX.$("badge")) FX.$("badge").innerHTML = "";
       }
-      if (FX.$("badge")) FX.$("badge").innerHTML = "";
       if (FX.$("stSource")) FX.$("stSource").textContent = S.MODE === "rule" ? "规则系统" : MODE_LABEL[S.MODE] + "（未运行）";
       return;
     }

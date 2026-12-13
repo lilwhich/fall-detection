@@ -740,14 +740,29 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 }
 .fx-video-stage {
   position: relative;
-  background: #05090e;
+  background: var(--fx-mon-2);
   display: grid; place-items: center;
   min-height: 240px;
 }
-.fx-video-stage video { display: block; width: 100%; max-height: min(50vh, 560px); object-fit: contain; background: #05090e; }
+/* 屏幕贴合：--fx-ar 由检测页脚本在 loadedmetadata 写入（视频宽 / 高）。
+   元素框按真实宽高比收缩，画面用 object-fit:contain 完整显示、绝不裁切人体；
+   画面以外的区域是比纯黑略亮的机身色，读起来是屏幕边框，而不是「没用的黑边」。
+   宽度取 min(容器宽, 最大高度 × 宽高比)，高度由 aspect-ratio 推出，
+   因此 max-height 永远不会真正触发，画面比例始终被保留。 */
+.fx-video-stage video {
+  display: block;
+  width: min(100%, calc(min(50vh, 560px) * var(--fx-ar, 1.3333)));
+  aspect-ratio: var(--fx-ar, 1.3333);
+  max-height: min(50vh, 560px);
+  object-fit: contain;
+  background: #05090e;
+}
 /* 辅助画面（特征视图）不抢主画面的高度 */
 .fx-video-stage.is-compact { min-height: 180px; }
-.fx-video-stage.is-compact video { max-height: min(32vh, 360px); }
+.fx-video-stage.is-compact video {
+  width: min(100%, calc(min(32vh, 360px) * var(--fx-ar, 1.3333)));
+  max-height: min(32vh, 360px);
+}
 .fx-video-stage .fx-video-empty {
   position: absolute; inset: 0; display: grid; place-items: center;
   color: var(--fx-mon-ink-2); font-size: var(--fx-fs-sm); text-align: center; line-height: 1.9;
@@ -791,7 +806,9 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-monitor-foot .fx-meta-text { font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-2); font-family: var(--fx-font-mono); }
 
 /* ---------------------------------------------------------------- 检测工作台 */
-.fx-detect { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(330px, 1fr); gap: var(--fx-s4); align-items: start; }
+/* 左栏收窄到 1.5fr：4:3 画面在宽栏里两侧黑边过大，收窄后边框变薄，
+   右侧结果区同时从 563px 放宽到 653px（1920 下），结论与指标更容易读。 */
+.fx-detect { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr); gap: var(--fx-s4); align-items: start; }
 .fx-detect-side { display: flex; flex-direction: column; gap: var(--fx-s4); min-width: 0; }
 /* 宽屏下右侧状态栏随页面滚动吸附，长页面查看曲线时仍能看到实时状态 */
 @media (min-width: 1180px) {
@@ -837,7 +854,12 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-prob-bar { height: 7px; border-radius: 4px; background: var(--fx-surface-3); overflow: hidden; }
 .fx-prob-bar > i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width .16s ease; }
 .fx-prob-val { font-family: var(--fx-font-mono); font-size: var(--fx-fs-xs); text-align: right; font-variant-numeric: tabular-nums; color: var(--fx-ink); }
-.fx-prob.is-off { opacity: .38; }
+/* 规则系统不输出概率：整组收起，换成一行说明。
+   改造前是三条永远为空、只显示「—」的条，属于摆着不亮的死 UI。
+   切到 MLP / TCN 后 is-off 被移除，三条概率条重新出现。 */
+.fx-probs.is-off { display: none; }
+.fx-probs + .fx-probs-off { display: none; }
+.fx-probs.is-off + .fx-probs-off { display: block; }
 
 /* 事件列表 */
 .fx-evlist { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow: auto; }
@@ -888,6 +910,9 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 /* 三分类概率曲线 */
 .fx-probchart svg { height: 168px; }
 .fx-probchart .fx-legend { margin-top: 4px; }
+/* 规则模式下这张卡只有一行说明：收起内层卡片框，避免「卡中卡」只放一行字。
+   :has() 不支持时规则被忽略，退回原来的双层框，不影响功能。 */
+.fx-probchart:has(> .fx-empty) { border: 0; padding: 0; background: transparent; }
 
 /* ---------------------------------------------------------------- 数据集 / 模型 / 实验 */
 .fx-filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--fx-line); background: var(--fx-surface-2); }

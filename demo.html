@@ -298,49 +298,8 @@
           </div>
 
           <div class="fx-detect-side">
-            <div class="fx-card" id="modecard">
-              <div class="fx-card-head">
-                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-wave"/></svg>检测算法</div>
-                <span class="fx-card-sub" id="modeBadge">—</span>
-              </div>
-              <div class="fx-card-body">
-                <div class="fx-seg is-block is-lg" id="modesel">
-                  <button data-mode="rule" class="on">规则系统</button>
-                  <button data-mode="mlp">MLP</button>
-                  <button data-mode="tcn">TCN</button>
-                </div>
-                <div class="fx-hint" id="modestate" style="margin-top:10px;line-height:1.75">—</div>
-
-                <div class="fx-probs" id="probs" style="margin-top:12px">
-                  <div class="fx-prob" data-k="normal">
-                    <span class="fx-prob-name"><i style="background:#12a3a3"></i>正常活动</span>
-                    <span class="fx-prob-bar"><i id="pn" style="background:#12a3a3"></i></span>
-                    <span class="fx-prob-val" id="pnv">—</span>
-                  </div>
-                  <div class="fx-prob" data-k="lying">
-                    <span class="fx-prob-name"><i style="background:#d9a017"></i>主动躺下</span>
-                    <span class="fx-prob-bar"><i id="pl" style="background:#d9a017"></i></span>
-                    <span class="fx-prob-val" id="plv">—</span>
-                  </div>
-                  <div class="fx-prob" data-k="fall">
-                    <span class="fx-prob-name"><i style="background:#d63939"></i>跌倒</span>
-                    <span class="fx-prob-bar"><i id="pf" style="background:#d63939"></i></span>
-                    <span class="fx-prob-val" id="pfv">—</span>
-                  </div>
-                </div>
-                <div class="fx-hint fx-mono" id="mtime" style="margin-top:8px">—</div>
-                <div id="mwarn"></div>
-                <div id="jobPanel" class="fx-hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--fx-line)">
-                  <div class="fx-row-between" style="font-size:var(--fx-fs-xs)">
-                    <span id="jobStage">处理中…</span>
-                    <span class="fx-mono" id="jobPct">0%</span>
-                  </div>
-                  <div class="fx-bar" style="margin-top:5px"><i id="jobBar"></i></div>
-                  <div class="fx-hint" id="jobMsg" style="margin-top:5px"></div>
-                </div>
-              </div>
-            </div>
-
+            <!-- 结论优先：这是监控台，先看到当前判定、关键指标与事件列表，
+                 算法切换器作为控制项放在其后。 -->
             <div class="fx-card">
               <div class="fx-card-head">
                 <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>实时状态</div>
@@ -374,6 +333,52 @@
                   <span><b class="fx-num" id="cnt" style="font-size:17px">0</b> <span class="fx-muted fx-hint">次</span></span>
                 </div>
                 <div class="fx-evlist" id="evlist" style="margin-top:8px"></div>
+              </div>
+            </div>
+
+            <div class="fx-card" id="modecard">
+              <div class="fx-card-head">
+                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-wave"/></svg>检测算法</div>
+                <span class="fx-card-sub" id="modeBadge">—</span>
+              </div>
+              <div class="fx-card-body">
+                <div class="fx-seg is-block is-lg" id="modesel">
+                  <button data-mode="rule" class="on">规则系统</button>
+                  <button data-mode="mlp">MLP</button>
+                  <button data-mode="tcn">TCN</button>
+                </div>
+                <div class="fx-hint" id="modestate" style="margin-top:10px;line-height:1.75">—</div>
+
+                <div class="fx-probs" id="probs" style="margin-top:12px">
+                  <div class="fx-prob" data-k="normal">
+                    <span class="fx-prob-name"><i style="background:#12a3a3"></i>正常活动</span>
+                    <span class="fx-prob-bar"><i id="pn" style="background:#12a3a3"></i></span>
+                    <span class="fx-prob-val" id="pnv">—</span>
+                  </div>
+                  <div class="fx-prob" data-k="lying">
+                    <span class="fx-prob-name"><i style="background:#d9a017"></i>主动躺下</span>
+                    <span class="fx-prob-bar"><i id="pl" style="background:#d9a017"></i></span>
+                    <span class="fx-prob-val" id="plv">—</span>
+                  </div>
+                  <div class="fx-prob" data-k="fall">
+                    <span class="fx-prob-name"><i style="background:#d63939"></i>跌倒</span>
+                    <span class="fx-prob-bar"><i id="pf" style="background:#d63939"></i></span>
+                    <span class="fx-prob-val" id="pfv">—</span>
+                  </div>
+                </div>
+                <div class="fx-hint fx-probs-off" id="probsOff">
+                  规则系统为确定性判定，不输出概率分布；切换到 MLP 或 TCN 后显示。
+                </div>
+                <div class="fx-hint fx-mono" id="mtime" style="margin-top:8px">—</div>
+                <div id="mwarn"></div>
+                <div id="jobPanel" class="fx-hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--fx-line)">
+                  <div class="fx-row-between" style="font-size:var(--fx-fs-xs)">
+                    <span id="jobStage">处理中…</span>
+                    <span class="fx-mono" id="jobPct">0%</span>
+                  </div>
+                  <div class="fx-bar" style="margin-top:5px"><i id="jobBar"></i></div>
+                  <div class="fx-hint" id="jobMsg" style="margin-top:5px"></div>
+                </div>
               </div>
             </div>
           </div>
