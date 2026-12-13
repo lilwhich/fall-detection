@@ -385,11 +385,11 @@
         " 行 / 共 " + rows.length + " 行</span>" +
       '<span class="fx-spacer"></span>' +
       '<div class="fx-pager-nav">' +
-      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="first"' + (frState.page === 0 ? " disabled" : "") + ">首页</button>" +
-      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="prev"' + (frState.page === 0 ? " disabled" : "") + ">上一页</button>" +
+      '<button class="fx-btn fx-btn-sm is-quiet" data-pg="first"' + (frState.page === 0 ? " disabled" : "") + ">首页</button>" +
+      '<button class="fx-btn fx-btn-sm is-quiet" data-pg="prev"' + (frState.page === 0 ? " disabled" : "") + ">上一页</button>" +
       '<span class="fx-badge is-brand fx-pager-idx">' + (frState.page + 1) + " / " + pages + "</span>" +
-      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="next"' + (frState.page >= pages - 1 ? " disabled" : "") + ">下一页</button>" +
-      '<button class="fx-btn fx-btn-sm is-ghost" data-pg="last"' + (frState.page >= pages - 1 ? " disabled" : "") + ">末页</button>" +
+      '<button class="fx-btn fx-btn-sm is-quiet" data-pg="next"' + (frState.page >= pages - 1 ? " disabled" : "") + ">下一页</button>" +
+      '<button class="fx-btn fx-btn-sm is-quiet" data-pg="last"' + (frState.page >= pages - 1 ? " disabled" : "") + ">末页</button>" +
       "</div>";
 
     FX.$$("#frPager [data-pg]").forEach(function (b) {

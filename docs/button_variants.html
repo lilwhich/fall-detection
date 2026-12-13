@@ -23,9 +23,9 @@
   .bd-dark .bd-row + .bd-row { border-top-color: #1f2f3f; }
   .bd-dark .bd-label { color: var(--fx-mon-ink-2); }
   .bd-code { font-family: var(--fx-font-mono); font-size: 11px; color: var(--fx-ink-3); }
-  .bd-old .fx-btn { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 6px;
-                    box-shadow: none; font-weight: 500; }
-  .bd-old .fx-btn-sm { height: 26px; padding: 0 8px; font-size: 11.5px; }
+  .bd-old .fx-btn { height: 36px; padding: 0 14px; font-size: 13px; border-radius: 8px;
+                    box-shadow: 0 1px 1.5px rgba(16, 30, 54, .06); font-weight: 500; }
+  .bd-old .fx-btn.is-primary { box-shadow: 0 1px 2px rgba(32, 107, 196, .26); border-color: var(--fx-brand); }
   .bd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 </style>
 </head>
@@ -40,11 +40,11 @@
 
 <div class="bd-wrap">
   <div class="bd-h1">控件规范 · Button Variants</div>
-  <div class="bd-sub">内部核对用，不进入演示台导航。所有样式来自 <span class="bd-code">assets/css/app.css</span> 的 <span class="bd-code">.fx-btn / .fx-icon-btn / .fx-seg / .fx-chip / .fx-badge</span>。</div>
+  <div class="bd-sub">内部核对用，不进入演示台导航。所有样式来自 <span class="bd-code">assets/css/app.css</span> 的 <span class="bd-code">.fx-btn / .fx-btn-group / .fx-icon-btn / .fx-seg / .fx-switch / .fx-chip / .fx-badge</span>。</div>
 
   <div class="bd-sec">
     <h2>1. 语义层级</h2>
-    <p>一屏内 primary 最多一个；破坏性操作必须与普通按钮同形不同色。</p>
+    <p>一屏内 primary 最多一个。表面语言：次级控件一律平面——1px 描边、无投影；只有实心按钮带一层中性投影与顶缘高光。</p>
     <div class="bd-row"><span class="bd-label">Primary</span>
       <button class="fx-btn is-primary"><svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>添加视频</button>
       <button class="fx-btn is-primary">立即推理</button>
@@ -55,18 +55,35 @@
       <button class="fx-btn">逐帧 CSV</button>
       <button class="fx-btn" disabled>无数据</button>
     </div>
+    <div class="bd-row"><span class="bd-label">Quiet（本轮新增）</span>
+      <button class="fx-btn fx-btn-sm is-quiet">首页</button>
+      <button class="fx-btn fx-btn-sm is-quiet">上一页</button>
+      <button class="fx-btn fx-btn-sm is-quiet" disabled>末页</button>
+      <span class="bd-code">透明底 + 描边，分页器与工具条用</span>
+    </div>
     <div class="bd-row"><span class="bd-label">Ghost</span>
       <button class="fx-btn is-ghost">上一事件</button>
       <button class="fx-btn is-ghost"><svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>刷新</button>
       <button class="fx-btn is-ghost" disabled>不可用</button>
     </div>
+    <div class="bd-row"><span class="bd-label">Text（本轮新增）</span>
+      <button class="fx-btn is-text">查看全部</button>
+      <button class="fx-btn fx-btn-sm is-text">清空筛选</button>
+      <button class="fx-btn is-text" disabled>无更多</button>
+    </div>
     <div class="bd-row"><span class="bd-label">Danger</span>
       <button class="fx-btn is-danger"><svg class="fx-ico fx-ico-sm"><use href="#i-x"/></svg>删除视频</button>
       <button class="fx-btn is-danger">清除记录</button>
     </div>
+    <div class="bd-row"><span class="bd-label">Danger 实心（新增）</span>
+      <button class="fx-btn is-danger-solid">确认删除</button>
+      <button class="fx-btn is-danger-solid" disabled>确认删除</button>
+      <span class="bd-code">只给不可逆动作，一屏最多一个</span>
+    </div>
     <div class="bd-row"><span class="bd-label">Loading</span>
       <button class="fx-btn is-primary is-busy">立即推理</button>
       <button class="fx-btn is-busy">刷新</button>
+      <button class="fx-btn is-danger-solid is-busy">确认删除</button>
     </div>
     <div class="bd-row"><span class="bd-label">Icon</span>
       <button class="fx-icon-btn" title="刷新"><svg class="fx-ico"><use href="#i-refresh"/></svg></button>
@@ -78,8 +95,8 @@
   </div>
 
   <div class="bd-sec">
-    <h2>2. 尺寸</h2>
-    <p>Large 40 / Default 36 / Small 32，与输入框、下拉共用同一高度梯度。</p>
+    <h2>2. 尺寸与按钮组</h2>
+    <p>Large 40 / Default 36 / Small 32，与输入框、下拉共用同一高度梯度与同一描边色。按钮组把并列的同类动作合成一个整体。</p>
     <div class="bd-row">
       <button class="fx-btn fx-btn-lg is-primary">Large 40</button>
       <button class="fx-btn">Default 36</button>
@@ -87,11 +104,19 @@
       <input class="fx-input" style="width:160px" placeholder="输入框 36">
       <select class="fx-select" style="width:140px"><option>下拉 36</option></select>
     </div>
+    <div class="bd-row"><span class="bd-label">按钮组（新增）</span>
+      <div class="fx-btn-group">
+        <a class="fx-btn fx-btn-sm" href="#"><svg class="fx-ico fx-ico-sm"><use href="#i-download"/></svg>Excel</a>
+        <a class="fx-btn fx-btn-sm" href="#">逐帧 CSV</a>
+        <a class="fx-btn fx-btn-sm" href="#">汇总 CSV</a>
+      </div>
+      <span class="bd-code">共享描边，中缝重叠 1px</span>
+    </div>
   </div>
 
   <div class="bd-sec">
     <h2>3. 分段控件（模型切换）</h2>
-    <p>底板 + 白底选中 + 品牌描边；三选项等宽时用 <span class="bd-code">is-block</span>。权重缺失不是「未选中」：虚线底纹 + 红点 + help 光标。</p>
+    <p>底板 + 白底选中，选中项靠阴影而不是彩色描边抬起来。三选项等宽时用 <span class="bd-code">is-block</span>。权重缺失不是「未选中」：虚线底纹 + 红点 + help 光标。</p>
     <div class="bd-row"><span class="bd-label">默认</span>
       <div class="fx-seg"><button class="on">规则系统</button><button>MLP</button><button>TCN</button></div>
       <div class="fx-seg"><button>规则系统</button><button class="on">MLP</button><button>TCN</button></div>
@@ -114,8 +139,19 @@
   </div>
 
   <div class="bd-sec">
-    <h2>4. 状态与徽标</h2>
-    <p>Chip 只读（不可点、无 hover）；Badge 用 5px 微圆角，状态色与语义一一对应。</p>
+    <h2>4. 开关（本轮新增）</h2>
+    <p>组件层定义齐全。演示台当前没有需要它的地方——设置页保持只读，不为它造没有后端支持的配置功能。</p>
+    <div class="bd-row"><span class="bd-label">状态</span>
+      <label class="fx-switch"><input type="checkbox"><i></i><span>关闭</span></label>
+      <label class="fx-switch"><input type="checkbox" checked><i></i><span>开启</span></label>
+      <label class="fx-switch"><input type="checkbox" disabled><i></i><span>不可用</span></label>
+      <label class="fx-switch"><input type="checkbox" checked disabled><i></i><span>不可用（已开）</span></label>
+    </div>
+  </div>
+
+  <div class="bd-sec">
+    <h2>5. 状态与徽标</h2>
+    <p>Chip 只读（不可点、无 hover）；Badge 用 4px 微圆角，描边走 inset 阴影——底色与描边同色系、只深一档，高度不被 border 撑高。</p>
     <div class="bd-row"><span class="bd-label">Chip</span>
       <span class="fx-chip is-ok"><i class="fx-dot"></i><b>服务在线</b></span>
       <span class="fx-chip is-bad"><i class="fx-dot"></i><b>连接失败</b></span>
@@ -133,7 +169,7 @@
   </div>
 
   <div class="bd-dark">
-    <h2 style="color:#dce8f6;font-size:13.5px;margin:0 0 2px">5. 深色监控区</h2>
+    <h2 style="color:#dce8f6;font-size:13.5px;margin:0 0 2px">6. 深色监控区</h2>
     <p style="color:var(--fx-mon-ink-2);font-size:11.5px;margin:0 0 14px">同一套语义，底色与描边换成暗色阶梯；播放键用品牌蓝突出。</p>
     <div class="bd-row"><span class="bd-label">控件</span>
       <button class="fx-btn fx-btn-sm is-mon-primary"><svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg>播放</button>
@@ -144,13 +180,13 @@
   </div>
 
   <div class="bd-sec bd-old" style="margin-top:16px">
-    <h2>6. 改造前（对照）</h2>
-    <p>旧规范：默认 30px、小号 26px、圆角 6px、无阴影、disabled 仅靠整体透明度，选中态只换底色。</p>
+    <h2>7. 本轮改造前（对照）</h2>
+    <p>上一版：圆角 8px、每个次级按钮都带一层投影、主按钮带蓝色光晕、选中项带品牌蓝描边。投影让整排按钮像浮起来的塑料片，蓝光晕是廉价感的主要来源。</p>
     <div class="bd-row">
-      <button class="fx-btn is-primary" style="background:#206bc4;border-color:#206bc4;box-shadow:none">添加视频</button>
-      <button class="fx-btn" style="box-shadow:none">Excel</button>
-      <button class="fx-btn" disabled style="opacity:.5;background:#f5f7fa;color:#17212f">无数据</button>
-      <button class="fx-btn is-danger" style="box-shadow:none">删除视频</button>
+      <button class="fx-btn is-primary">添加视频</button>
+      <button class="fx-btn">Excel</button>
+      <button class="fx-btn" disabled>无数据</button>
+      <button class="fx-btn is-danger">删除视频</button>
     </div>
   </div>
 </div>
