@@ -214,6 +214,20 @@ def main():
             check(r["n_windows"] > 0 and len(r["events"]) >= 1,
                   "%s 模式在 2.mp4 上检出 %d 次（真实权重）" % (name, len(r["events"])))
             check(r["pose_rate"] > 0.8, "%s 姿态检出率 %.0f%%" % (name, 100 * r["pose_rate"]))
+            check(r.get("trusted") is True, "%s 高覆盖率时 trusted=true" % name.upper())
+
+        # 低覆盖率必须被标记为不可信，且给出原因（不允许把 softmax 当结论）
+        v1 = os.path.join(os.path.dirname(VIDEO2), "1.mp4")
+        if not os.path.isfile(v1):
+            H.skip("低覆盖率可信度门", "缺少 videos/1.mp4")
+        elif "mlp" not in avail:
+            H.skip("低覆盖率可信度门", "MLP 权重不可用")
+        else:
+            r1 = infer.infer_video(v1, model="mlp")
+            check(r1["pose_rate"] < 0.5, "1.mp4 姿态检出率 %.1f%% < 50%%" % (100 * r1["pose_rate"]))
+            check(r1.get("trusted") is False, "低覆盖率时 trusted=false（概率不作结论）")
+            check(bool(r1.get("trust_reason")), "给出不可信原因：%s"
+                  % (r1.get("trust_reason") or "（空）")[:40])
 
     # ---------------------------------------------------------------- 10
     H.section("10. 资源释放（需视频）")

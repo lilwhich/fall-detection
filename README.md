@@ -19,7 +19,8 @@ MediaPipe 骨架形态（A 路）、MOG2 前景几何（B 路）、帧差运动�
 
 | 任务 | 数据 / 口径 | 结果 | 出处 |
 |---|---|---|---|
-| 规则系统 · 检出 | URFD 70 段（30 跌倒 + 40 ADL），事件级 | **29/30 = 96.7%** | `docs/rule_ablation.md` ⑥ |
+| 规则系统 · 检出（**独立验证**） | URFD 70 段，按视频 5 折嵌套；阈值每折只在训练集上选 | **25~26/30 = 83.3%~86.7%**（4 seed） | `docs/rule_nested_validation.md` |
+| 规则系统 · 检出（in-sample 参照） | 同上，生产固定阈值（参数曾在该数据上搜索） | 29/30 = 96.7% | `docs/rule_ablation.md` ⑥ |
 | 规则系统 · 误报 | 同上 | ADL 误报序列 **16/40（40%）**，误报事件 24 次 | 同上 |
 | 加入能量门控的收益 | 同口径消融 | 误报序列 30/40 → 16/40（**−46.7%**），误报事件 53 → 24（**−54.7%**），召回不变 | 同上 |
 | MLP · 窗口级 | URFD 全量，1.0s 窗，nested | Macro-F1 **0.8888**（95% CI 0.843~0.924） | `docs/dl_results.md` §8 |
@@ -30,7 +31,9 @@ MediaPipe 骨架形态（A 路）、MOG2 前景几何（B 路）、帧差运动�
 
 **三条不可省略的口径说明**：① `nested` 是可信口径，`outer` 的测试折参与早停选轮、指标偏乐观；
 ② 10 段验收子集是「姿态率 ≥97%」的筛选子集，**不能与全量互推**；③ 窗口级与事件级是两套指标，
-不能混着写。TCN 在 CI 上与 MLP 重叠，**没有证据表明时序结构带来增益**。
+不能混着写；④ **阈值的 96.7% 是 in-sample 参照**——把阈值选择关进训练折后，同一套判定链的
+独立检出是 83.3%~86.7%，两者必须同时出现，不能只引前者。
+TCN 在 CI 上与 MLP 重叠，**没有证据表明时序结构带来增益**。
 
 ## 能力边界（哪些是库、哪些是自己写的）
 
@@ -62,9 +65,9 @@ python -m dl.registry                    # 自检：五折权重是否齐全、�
 ```
 
 只需命令行复现规则系统结论：`python -m fall_detect videos/2.mp4`。
-完整验收：`python tests/run_all.py --strict`（266 项，自动起临时服务与无头浏览器）。
+完整验收：`python tests/run_all.py --strict`（289 项，自动起临时服务与无头浏览器）。
 
-系统架构与数据流：`docs/architecture.svg`。面试向的审计与问答：`docs/interview_audit.md`、`docs/interview_prep.md`。
+系统架构与数据流：`docs/architecture.svg`。面试向的审计与问答：`docs/interview_audit.md`、`docs/interview_prep.md`（39 问）。
 
 ---
 
@@ -91,7 +94,9 @@ python -m dl.registry                    # 自检：五折权重是否齐全、�
 - **通用输入**：任意分辨率 / 帧率 / 编码的视频，进管线先归一化成 H.264 + 长边 ≤1280，浏览器可直接播放。
 - **可视化闭环**：分屏对照视频、骨骼特征特写、逐帧状态机、事件日志、动作时间轴，一键生成。
 - **可解释**：每个事件都带「触发路线 + 宽高比 + 髋部高度 + 躯干角 + 能量证据」，不是黑箱分数；被门控否决的事件也会保留并标注原因。
-- **本地演示台**：拖拽上传新视频 → 自动处理 → 页面直接比对，无需命令行。
+- **本地演示台**：拖拽上传新视频 → **规则系统自动处理**（出事件、曲线、标注视频）；
+  深度模型需在页面上手动点「立即推理」，且只对当前选中视频生效；Excel 是验收 10 段的交付物，
+  **不是每次上传都会自动生成**。
 
 ---
 
@@ -163,7 +168,8 @@ python -m dl.train --cv nested --model tcn --seqs acceptance/seqs_accept10.txt  
 
 演示台是一套**六页监控仪表盘**（左侧导航 + 顶栏 + 主内容区）：
 **系统总览 / 视频检测 / 数据集管理 / 模型中心 / 实验分析 / 系统设置**。
-把视频拖进页面即自动处理；在「视频检测」页右侧把「检测算法」切到 **MLP** 或 **TCN**，
+把视频拖进页面即走规则系统自动处理；在「视频检测」页右侧把「检测算法」切到 **MLP** 或 **TCN**
+并点「立即推理」，
 三分类概率、窗口信息、单窗耗时与报警事件都来自真实前向计算（不是贴历史结果）。
 
 界面基于 Tabler 1.0.0（Bootstrap 5 体系，MIT）本地化静态资源，**演示时不依赖任何外网 CDN**；
@@ -278,17 +284,21 @@ node tests/cdp_interactions.js     # 浏览器真实点击 + 推理闭环（需 
 │   ├── evaluate.py       #   统一指标 + 序列级 bootstrap CI
 │   └── predict.py        #   命令行单序列推理
 ├── acceptance/           # 10 段验收交付：Excel、逐帧 CSV、manifest、两套 5 折权重
-├── tests/                # 六套测试，共 266 项；run_all.py 是总入口
+├── tests/                # 七套测试，共 289 项；run_all.py 是总入口
 │   ├── harness.py        #   PASS/FAIL/SKIP 三态骨架 + 报告（output/test_report.d/*.json）
 │   ├── run_all.py        #   总入口：五个脚本 + 浏览器交互，汇总 output/test_report.json
 │   ├── test_regression.py#   规则系统 16 项（两段课内视频结论与门控参数）
 │   ├── test_dl.py        #   数据层与模型结构 37 项（合成序列 / URFD / torch 三层）
 │   ├── test_acceptance.py#   验收交付数据 40 项（行数、时间戳、标签、折隔离、Excel）
-│   ├── test_inference.py #   深度推理 58 项（登记表、建窗、因果、缺失点、HTTP 端到端）
+│   ├── test_inference.py #   深度推理 63 项（建窗、因果、缺失点、可信度门、HTTP 端到端）
+│   ├── test_rule_tools.py#   规则工具链 18 项（完整性、指标函数、CFG 复原、清单校验）
 │   ├── test_frontend.py  #   前端契约 66 项（DOM id、接口、类名前缀、无外链）
 │   └── cdp_interactions.js#  浏览器交互 49 项（真实点击 + 推理闭环 + 异常降级）
 ├── tools/
-│   └── rule_ablation.py  # 规则系统 13 组模块消融（复用缓存特征 + 生产判定函数，秒级）
+│   ├── rule_ablation.py  # 13 组模块消融（完整性门：缺序列/缺能量/帧数不一致即拒绝出结论）
+│   ├── rule_nested.py    # 阈值嵌套验证（外层按视频 5 折，内层选阈值，外层只评一次）
+│   ├── error_analysis.py # 逐事件错误分析 → output/error_analysis.csv + docs/error_analysis.md
+│   └── check_hard_negatives.py # 困难负样本清单校验（规范见 docs/hard_negative_protocol.md）
 ├── start_demo.bat/.sh    # 一键启动脚本
 ├── videos/               # 输入视频
 ├── output/               # 标注视频、分屏视频、特征特写、曲线图、海报、结果 JSON、推理日志
@@ -517,7 +527,8 @@ F1 相对规则基线提升 **+0.424**。特征重要性前 8 名里 6 个是滚
 
 在既有骨架数据上补了两个时序模型，与规则系统、树模型同口径对比。**不替换规则引擎**，可单独开关。
 
-- **输入**：`cache/kp` 的 33 关键点（x/y/可见度）+ 因果派生的速度/加速度/髋中心相对坐标
+- **输入**：`cache/kp` 的 33 关键点（x/y/可见度）+ 因果一阶速度（vx/vy）+ 髋中心相对坐标（nx/ny）
+  （rich 模式 7 通道；`full` 模式另有二阶 ax/ay 与 speed，共 10 通道，**当前权重未使用**）
 - **窗口**：按秒切（推荐 1.0 s，主对比另含 2.0 s / 3.0 s，步长 0.25 s），**先按视频序列分折，再切窗**
 - **因果性**：时间卷积只在左侧填充、取末帧输出、逐时刻 LayerNorm（不用 GroupNorm，它会在时间维统计）
 
@@ -543,7 +554,8 @@ URFD 多数跌倒片段不足 3 s，30 段里只有 17 段能切出窗口，事�
 **结论（必须如实说）**：同等召回下误报事件从 24 降到 3~10，这是深度模型的真实收益；
 但**时序结构没带来增益**（nested 下 MLP 0.8888 略高于 TCN 0.8732，置信区间大幅重叠，
 等价于「没有证据表明有增益」），
-ST-GCN 显著更差（骨架图对「躺下 vs 跌倒后躺着」这种空间上几乎相同的姿态不敏感）。
+ST-GCN 显著更差（指标确认；至于「骨架图对躺下 vs 跌倒后躺着的空间模式不敏感」这一解释，
+属分析假设，未单独消融验证）。
 「主动躺下不误判」这一项，规则系统仍是 0 次，深度模型是 3.1%~19%——**没有超过规则系统**。
 
 ```bash
@@ -768,7 +780,9 @@ $P -m dl.build_acceptance_xlsx                               # 生成 Excel
 $P -m dl.build_feature_schema                                # 生成 feature_schema.json
 $P -m dl.build_experiments_archive                           # 汇总实验指标
 $P tools/rule_ablation.py                                     # 规则系统 13 组消融（需 FALL_URFD）
-$P tests/run_all.py --strict                                  # 全量 266 项，一条命令
+$P tools/rule_nested.py                                       # 阈值嵌套验证（约 8 秒）
+$P tools/error_analysis.py                                    # 逐事件错误分析
+$P tests/run_all.py --strict                                  # 全量 289 项，一条命令
 ```
 
 真实浏览器回归（需要本机有 Edge 或 Chrome，会自己起临时服务与无头浏览器）：
@@ -810,7 +824,7 @@ node tests/cdp_interactions.js        # 49 项：交互 + 推理闭环 + 异常�
 | 界面分辨率 | 1920×1080 / 1440×900 / 1366×768 / 1280×720 / 900 窄窗 | 均无横向溢出；≤1023px 侧边栏收为抽屉，检测页转单列 |
 | 前端契约 | 86 个 DOM id 引用 / 14 条接口路由 / 66 项断言 | 全部通过（`tests/test_frontend.py`） |
 | 浏览器交互 | 分页 / 筛选 / 播放 / 事件跳转 / 时间轴 / 模式切换 / **MLP·TCN 真实推理闭环** / 异常降级 | **49 项全部通过**（`tests/cdp_interactions.js`，CDP 驱动无头 Edge） |
-| 全量验收 | 五套脚本 + 浏览器交互，共 266 项断言 | `python tests/run_all.py --strict` → **PASS / 0 FAIL / 0 SKIP**（退出码 0） |
+| 全量验收 | 六个脚本 + 浏览器交互，共 289 项断言 | `python tests/run_all.py --strict` → **PASS / 0 FAIL / 0 SKIP**（退出码 0） |
 
 ---
 
@@ -844,8 +858,11 @@ node tests/cdp_interactions.js        # 49 项：交互 + 推理闭环 + 异常�
 - [`docs/report_material.md`](docs/report_material.md) —— 报告写作素材与数据底稿
 - [`docs/architecture.svg`](docs/architecture.svg) —— 系统架构与数据流图（三路特征 → 判定链 → 门控 → 双路径）
 - [`docs/rule_ablation.md`](docs/rule_ablation.md) —— **规则系统 13 组模块消融**（`python tools/rule_ablation.py` 秒级复现）
+- [`docs/rule_nested_validation.md`](docs/rule_nested_validation.md) —— **阈值嵌套验证**：固定阈值 96.7% → 独立估计 83.3%~86.7%
+- [`docs/error_analysis.md`](docs/error_analysis.md) —— 逐事件错误分析（24 个误报 / 1 个漏检，按原因分类，机器不确定的标「待人工复核」）
+- [`docs/hard_negative_protocol.md`](docs/hard_negative_protocol.md) —— 困难负样本采集与标注规范（**尚未采集**，附清单校验工具）
 - [`docs/interview_audit.md`](docs/interview_audit.md) —— **面试官视角审计报告**：P0~P3 问题清单、追问链、能力归属
-- [`docs/interview_prep.md`](docs/interview_prep.md) —— 简历项目经历（标准 / 精简）与 36 道技术追问
+- [`docs/interview_prep.md`](docs/interview_prep.md) —— 简历项目经历（标准 / 精简）与 39 道技术追问
 - [`feature_schema.json`](feature_schema.json) —— 三层特征映射（机器可读，评审可直接核对）
 
 ## 参考

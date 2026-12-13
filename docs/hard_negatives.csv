@@ -1,0 +1,2 @@
+﻿video_id,source,duration_s,fps,width,height,category,pose_rate,t_begin_s,t_end_s,reliability,camera,split,note
+EXAMPLE,示例行（采集前请删除）,8.0,25,640,480,bend,0.97,1.2,5.6,A,frontal-2m,train,仅示意字段格式

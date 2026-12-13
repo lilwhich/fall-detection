@@ -34,10 +34,12 @@ MODULES = [
     ("dl", ["tests/test_dl.py"]),
     ("acceptance", ["tests/test_acceptance.py"]),
     ("inference", ["tests/test_inference.py"]),
+    ("rule_tools", ["tests/test_rule_tools.py"]),
     ("frontend", ["tests/test_frontend.py"]),
 ]
 TITLES = {"regression": "规则系统", "dl": "数据层与模型", "acceptance": "验收数据",
-          "inference": "深度推理", "frontend": "前端契约", "cdp": "浏览器交互"}
+          "inference": "深度推理", "rule_tools": "规则工具链",
+          "frontend": "前端契约", "cdp": "浏览器交互"}
 STRICT = ("--strict" in sys.argv) or (os.environ.get("FD_STRICT") == "1")
 
 

@@ -127,9 +127,14 @@ def infer_sequence(seq, ensemble, thr=THR_DEFAULT, gap_sec=GAP_SEC_DEFAULT,
     if low:
         out["warn"] = ("%d/%d 个窗口姿态覆盖率 <50%%，这些窗口的预测不可靠"
                        % (len(low), len(idx)))
-    if out["pose_rate"] < 0.5:
+    # 可信度：低姿态覆盖率下模型仍会输出概率（softmax 总能给出一个分布），
+    # 但那个分布没有语义——必须显式标成「不可信」，页面据此不展示概率。
+    out["trusted"] = bool(out["pose_rate"] >= 0.5)
+    if not out["trusted"]:
         out["warn_pose"] = ("整段姿态检出率仅 %.0f%%，深度模型输入严重不足，"
                             "结论应视为无效而非「未检测到」" % (100 * out["pose_rate"]))
+        out["trust_reason"] = ("姿态检出率 %.1f%% < 50%%：关键点大面积缺失，"
+                               "概率不作结论" % (100 * out["pose_rate"]))
     return out
 
 

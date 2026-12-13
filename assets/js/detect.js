@@ -537,6 +537,25 @@
       if (FX.$("stSource")) FX.$("stSource").textContent = S.MODE === "rule" ? "规则系统" : MODE_LABEL[S.MODE] + "（未运行）";
       return;
     }
+    if (r.trusted === false) {
+      // 低姿态覆盖率：模型照样会吐一个 softmax 分布，但那是无意义的。
+      // 这里把概率与大字结论一并撤掉，只留「输入不可信」，避免被当成本模型的判断。
+      ids.forEach(function (p) {
+        var b = FX.$(p[0]), v = FX.$(p[1]);
+        if (b) b.style.width = "0%";
+        if (v) v.textContent = "—";
+      });
+      if (box) { box.classList.add("is-off"); box.style.opacity = ".38"; }
+      if (FX.$("st")) {
+        FX.$("st").textContent = "输入不可信";
+        FX.$("st").style.color = "var(--fx-fall)";
+      }
+      if (FX.$("badge")) FX.$("badge").innerHTML = "";
+      if (FX.$("stSource")) {
+        FX.$("stSource").textContent = MODE_LABEL[S.MODE] + " · 姿态输入不足";
+      }
+      return;
+    }
     if (box) { box.classList.remove("is-off"); box.style.opacity = "1"; }
     if (FX.$("stSource")) FX.$("stSource").textContent = MODE_LABEL[S.MODE] + " · 当前窗口";
 
