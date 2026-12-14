@@ -41,16 +41,17 @@
   --fx-idle-soft: #eef1f5;
 
   /* 监控工作站（深色）：画布最暗、控制栏次之、浮层最亮——画面永远是主角。
-     分割线全场只用 3 处（状态条底、控制栏顶、画布边），不再到处描边 */
-  --fx-mon-canvas: #0a0f16;
-  --fx-mon-bar: #121b26;
-  --fx-mon-ctl: #1b2633;
-  --fx-mon-ctl-hi: #24313f;
+     分割线全场只用 3 处（状态条底、控制栏顶、时间轴内缘），不再到处描边 */
+  --fx-mon-canvas: #0a0f16;   /* 画布 / 时间轴轨道：最暗，衬出画面 */
+  --fx-mon-bar: #121b26;      /* 状态条 */
+  --fx-mon-ctl: #1b2633;      /* 控制栏、控件常态 */
+  --fx-mon-ctl-hi: #24313f;   /* 控件 hover、分段控件选中项：最亮一档 */
   --fx-mon-line: #253241;
-  --fx-mon-ink: #dbe6f2;
-  --fx-mon-ink-2: #8fa3b8;
-  --fx-mon-ink-3: #5d7186;
-  /* 暗底语义色：与浅色状态卡同源（正常/需关注/疑似/跌倒），提亮到暗底可读 */
+  --fx-mon-ink: #dbe6f2;      /* 主文字：文件名、当前秒数 */
+  --fx-mon-ink-2: #8fa3b8;    /* 次要文字：状态文案、图标 */
+  --fx-mon-ink-3: #5d7186;    /* 弱化文字：规格、编码信息、分隔符 */
+  /* 暗底语义色：与浅色状态卡同源（正常/需关注/疑似/跌倒），提亮到暗底可读。
+     时间轴段块与图例共用这一组，两处颜色永远对得上 */
   --fx-mon-ok: #35b87a;
   --fx-mon-idle: #7b8ea3;
   --fx-mon-warn: #d9a017;
@@ -476,13 +477,16 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 }
 .fx-mon .fx-btn:focus-visible, .fx-btn.is-mon:focus-visible { outline-color: #6ea8e0; }
 
-/* 图标按钮（上一事件 / 下一事件）：与文字按钮同高，靠边线区分 */
+/* 图标按钮（上一事件 / 下一事件）：与文字按钮同高，靠边线区分。
+   不给 icon 尺寸做特殊处理——图标档位全站只有 14 / 16 两档，这里走 14 */
 .fx-icon-btn.is-mon {
   background: var(--fx-mon-ctl); border-color: var(--fx-mon-line); color: var(--fx-mon-ink-2); box-shadow: none;
 }
 .fx-icon-btn.is-mon:hover { background: var(--fx-mon-ctl-hi); border-color: #33475b; color: var(--fx-mon-ink); }
 .fx-icon-btn.is-mon:active { background: var(--fx-mon-bar); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); }
 .fx-icon-btn.is-mon:focus-visible { outline-color: #6ea8e0; }
+/* 禁用态必须晚于上面三条：基础 .fx-icon-btn[disabled] 与 is-mon 同特异性，
+   写在后面才会被覆盖成暗底禁用，而不是保持可点的样子 */
 .fx-icon-btn.is-mon:is([disabled], [aria-disabled="true"]) {
   background: var(--fx-mon-bar); border-color: #1c2836; color: var(--fx-mon-ink-3); cursor: not-allowed;
 }
@@ -865,6 +869,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   background: var(--fx-mon-bar);
   border-bottom: 1px solid var(--fx-mon-line);
 }
+/* 状态点 + 文案：四态靠 data-s 切换，只有「检测到跌倒」会让文案一起转红，
+   其余三态只换点的颜色——报警是唯一需要一眼扫到的状态，其余保持安静 */
 .fx-mon-state { display: inline-flex; align-items: center; gap: 7px; flex: none; }
 .fx-mon-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--fx-mon-idle); flex: none; }
 .fx-mon-state b { font-size: var(--fx-fs-sm); font-weight: 600; color: var(--fx-mon-ink); white-space: nowrap; }
@@ -872,6 +878,7 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-mon-state[data-s="suspect"] i { background: var(--fx-mon-suspect); }
 .fx-mon-state[data-s="fall"] i { background: var(--fx-mon-fall); }
 .fx-mon-state[data-s="fall"] b { color: var(--fx-mon-fall); }
+/* 文件名与规格：都允许省略号截断，避免长文件名把视图切换器挤出行 */
 .fx-mon-name {
   font-size: var(--fx-fs-sm); font-weight: 600; color: var(--fx-mon-ink);
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -881,6 +888,7 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   font-family: var(--fx-font-mono);
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 视图切换器靠右：它是状态条里唯一的操作项，位置固定才不会随文件名长度漂移 */
 .fx-mon-bar .fx-seg.is-dark { margin-left: auto; flex: none; }
 .fx-mon-title {
   display: inline-flex; align-items: center; gap: 7px; flex: none;
@@ -914,7 +922,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   max-height: min(32vh, 360px);
 }
 
-/* 报警叠层：只在真的检测到跌倒时出现，贴左上角，不遮挡人体 */
+/* 报警叠层：只在真的检测到跌倒时出现，贴左上角，不遮挡人体。
+   层级压在加载态之上（z-index 3 > 2），报警永远不会被「正在载入」盖掉 */
 .fx-mon-alert {
   position: absolute; left: 10px; top: 10px; z-index: 3;
   display: inline-flex; align-items: center; gap: 6px;
@@ -924,6 +933,7 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   font-size: var(--fx-fs-sm); font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
 }
+/* 显式写 [hidden]：本条规则自带 display，浏览器默认的 hidden 样式压不住 */
 .fx-mon-alert[hidden] { display: none; }
 
 /* 加载态：整块画布压暗，只留一行提示，不做进度条装饰 */
@@ -940,7 +950,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   border-radius: 50%; animation: fx-spin .8s linear infinite;
 }
 
-/* 空态：图标 + 主文案 + 弱化引导，居中但不撑满画面；不透明底覆盖残留 poster */
+/* 空态：图标 + 主文案 + 弱化引导，居中但不撑满画面。
+   必须给不透明底：清空视频时 poster 属性不会一并清掉，透明底会透出上一条视频的封面 */
 .fx-mon-empty {
   position: absolute; inset: 0; z-index: 1;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -959,6 +970,7 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   padding: 8px 10px 10px;
 }
 .fx-mon-ctrl-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+/* 时间读数右对齐、基线对齐：秒数用大一号等宽字，分母与单位退到次级色 */
 .fx-mon-clock {
   margin-left: auto; display: inline-flex; align-items: baseline; gap: 3px;
   font-family: var(--fx-font-mono); font-size: var(--fx-fs-micro);
@@ -967,7 +979,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-mon-clock b { color: var(--fx-mon-ink); font-weight: 600; font-size: var(--fx-fs-sm); }
 .fx-mon-clock-sep { color: var(--fx-mon-ink-3); }
 
-/* 时间轴：轨道内凹在控制栏上，段块用暗底语义色 */
+/* 时间轴：轨道内凹在控制栏上，段块用暗底语义色。
+   内缘用 inset 阴影而不是 border——轨道高度固定，border 会把 26px 撑到 28px */
 .fx-timeline {
   position: relative; height: 26px; border-radius: 4px;
   background: var(--fx-mon-canvas); cursor: pointer; overflow: hidden;
@@ -994,7 +1007,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   pointer-events: none; left: 0;
 }
 
-/* 图例 + 次要信息：图例在左，编码与事件计数右对齐 */
+/* 图例 + 次要信息：图例在左，编码与事件计数右对齐。
+   图例色块与时间轴段块共用同一组暗底语义色，两处颜色永远对得上 */
 .fx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fx-fs-micro); color: var(--fx-ink-3); }
 .fx-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .fx-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
@@ -1004,12 +1018,14 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-mon .fx-legend i.is-warn { background: var(--fx-mon-warn); }
 .fx-mon .fx-legend i.is-suspect { background: var(--fx-mon-suspect); }
 .fx-mon .fx-legend i.is-fall { background: var(--fx-mon-fall); }
+/* 跌倒事件标记是竖线而不是色块：它标的是时间点，不是动作区间 */
 .fx-mon .fx-legend i.is-mark { width: 2px; height: 11px; border-radius: 1px; background: var(--fx-mon-fall); }
 .fx-mon-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
 .fx-mon-meta {
   font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-3);
   font-family: var(--fx-font-mono); white-space: nowrap;
 }
+/* 编码信息是两条 meta 里的第一条，靠它把两条一起推到右边 */
 .fx-mon-foot #meta { margin-left: auto; }
 
 /* ---------------------------------------------------------------- 检测工作台 */
@@ -1409,7 +1425,8 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   .fx-barrow { grid-template-columns: 84px minmax(0, 1fr); }
   .fx-barrow-val { grid-column: 2; text-align: left; }
   .fx-progress { left: 12px; right: 12px; width: auto; }
-  /* 窄屏监控工作站：状态条让出整行给视图切换，规格信息下沉到控制栏 */
+  /* 窄屏监控工作站：视图切换器独占一行，规格信息下沉到控制栏上沿。
+     桌面端靠 margin-left:auto 靠右，窄屏必须清掉，否则整行会被挤成竖排标题 */
   .fx-mon-bar { gap: 4px 8px; }
   .fx-mon-bar .fx-seg.is-dark { margin-left: 0; width: 100%; }
   .fx-mon-bar .fx-seg.is-dark button { flex: 1 1 0; }

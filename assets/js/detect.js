@@ -9,6 +9,8 @@
 
   var FX = global.FX, S = FX.state;
 
+  // 动作分段配色分两套：SEG_COLOR 给右侧浅色状态卡的大字结论，
+  // SEG_COLOR_DARK 给深色时间轴上的段块。同一语义、两种底色，不能混用。
   var SEG_COLOR = {
     "站立/行走": "#2f9e6b",
     "静止": "#7b8ea3",
@@ -236,6 +238,7 @@
     FX.$("meta").textContent = "";
     FX.$("tlHint").textContent = "—";
     FX.$("monT").textContent = "0.00";
+    // 状态条 / 报警叠层 / 加载态要一起复位，否则切走视频后会残留上一条的报警
     setMonState("idle", "未选择视频");
     setMonAlert("");
     setMonLoading(false);
@@ -344,6 +347,7 @@
 
     // 把视频真实宽高比写给所在舞台，CSS 据此让元素框贴合画面（object-fit:contain
     // 保证画面完整、不裁切人体），画面以外区域由机身色填充。
+    // 主画面与特征视图各有一个舞台，靠 closest 就近取，不会串。
     function applyAspect(v) {
       if (!v || !v.videoWidth || !v.videoHeight) return;
       var stage = v.closest(".fx-mon-stage");
@@ -364,6 +368,9 @@
     });
     elVideo.addEventListener("play", updatePlayBtn);
     elVideo.addEventListener("pause", updatePlayBtn);
+    // 加载态只在「确实有 src」时出现：清空视频时 removeAttribute + load 也会触发
+    // loadstart，不加这道判断会把空态盖成一直转圈。loadeddata / error 都要收，
+    // 否则视频加载失败时遮罩会永远留着。
     elVideo.addEventListener("loadstart", function () {
       if (elVideo.getAttribute("src")) setMonLoading(true);
     });
@@ -400,8 +407,12 @@
     t.textContent = elVideo.paused ? "播放" : "暂停";
   }
 
+  /* ---------------------------------------------------------- 监控工作站状态条 */
+  // 状态条与报警叠层每帧都会被 tickOnce 刷新，用这两个 key 缓存上一次写入的值，
+  // 值没变就不碰 DOM——否则每帧 setAttribute + textContent 会白白触发样式重算。
   var monKey = "", monAlertKey = "";
 
+  // s 对应 CSS 里的 [data-s]：idle 未选择 / ready 已暂停 / run 分析中 / fall 检测到跌倒
   function setMonState(s, text) {
     var key = s + "|" + text;
     if (key === monKey) return;
@@ -413,6 +424,7 @@
     if (b) b.textContent = text;
   }
 
+  // 空串表示收起叠层；叠层只在真的处于报警区间时出现，不做常驻提示
   function setMonAlert(text) {
     if (text === monAlertKey) return;
     monAlertKey = text;
@@ -429,6 +441,8 @@
     if (el) el.hidden = !on;
   }
 
+  // 状态条的唯一入口：报警优先于播放状态，没视频时一律回落到「未选择视频」。
+  // 规则模式由 tickOnce 调用，模型模式由 updateProbs 调用，两条路径互不覆盖。
   function setMonVerdict(fall) {
     if (!S.data) { setMonState("idle", "未选择视频"); setMonAlert(""); return; }
     if (fall) { setMonState("fall", "检测到跌倒"); setMonAlert("跌倒事件"); return; }
@@ -447,6 +461,7 @@
       d.className = "fx-seg";
       d.style.left = (s.start / S.dur * 100) + "%";
       d.style.width = Math.max(0.6, (s.end - s.start) / S.dur * 100) + "%";
+      // 段块落在深色画布上，用暗底语义色；未知标签退到 idle 而不是写死灰
       d.style.background = SEG_COLOR_DARK[s.label] || "var(--fx-mon-idle)";
       if ((s.end - s.start) > 0.42) d.textContent = s.label;
       d.title = s.label + " " + s.start.toFixed(2) + "–" + s.end.toFixed(2) + " s";
@@ -649,6 +664,7 @@
     var fallNow = false;
     if (f) {
       FX.$("tnow").textContent = t.toFixed(2);
+      // 控制栏的播放位置读数：与右侧状态卡的「当前时刻」同值，两处各司其职
       var mt = FX.$("monT");
       if (mt) mt.textContent = t.toFixed(2);
       var ph = FX.$("ph");
@@ -673,6 +689,8 @@
         f.energy != null ? f.energy.toFixed(2) : "—", (f.energy || 0) >= 0.5);
     }
     updateProbs(t);
+    // 规则模式由这里收口写状态条；模型模式的 setMonVerdict 已经在 updateProbs 里
+    // 按报警区间调过，再调一次会用规则模式的 fallNow 覆盖掉，所以必须加模式判断。
     if (S.MODE === "rule") setMonVerdict(fallNow);
     if (FX.charts) FX.charts.setCursor(t);
   }
@@ -705,6 +723,7 @@
           stEl.style.color = "var(--fx-ink-3)";
         }
         if (FX.$("badge")) FX.$("badge").innerHTML = "";
+        // 模型没跑过就没有报警可谈，状态条回落到播放状态
         setMonVerdict(false);
       }
       if (FX.$("stSource")) FX.$("stSource").textContent = S.MODE === "rule" ? "规则系统" : MODE_LABEL[S.MODE] + "（未运行）";
@@ -724,6 +743,7 @@
         FX.$("st").style.color = "var(--fx-fall)";
       }
       if (FX.$("badge")) FX.$("badge").innerHTML = "";
+      // 输入不可信时不报警：概率分布已撤掉，叠层留着一会儿就自相矛盾
       setMonVerdict(false);
       if (FX.$("stSource")) {
         FX.$("stSource").textContent = MODE_LABEL[S.MODE] + " · 姿态输入不足";
@@ -749,6 +769,8 @@
     FX.$("st").textContent = CLASS_NAME[cls];
     FX.$("st").style.color = CLASS_COLOR[cls];
 
+    // 模型的报警按「报警区间」判定（起止时间），规则系统按「事件点 ± 0.6s」判定，
+    // 两套口径不同，但都只把「此刻确实在报警」传给状态条
     var inEv = (r.events || []).some(function (e) { return t >= e.t_start - 0.01 && t <= e.t_end + 0.01; });
     setMonVerdict(inEv);
     FX.$("badge").innerHTML = inEv

@@ -29,6 +29,7 @@
   <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13 -8z"/></symbol>
+  <!-- 事件跳转：竖线 + 三角，与播放键同一套描边风格 -->
   <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v14l-9 -7z"/><path d="M6 5v14"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v14l9 -7z"/><path d="M18 5v14"/></symbol>
   <symbol id="i-sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M8 11h8v7h-8z"/><path d="M8 15h8"/><path d="M11 11v7"/></symbol>
@@ -239,7 +240,10 @@
         <div class="fx-detect">
 
           <div class="fx-stack">
+            <!-- 主监控工作站：状态条 / 画布 / 控制栏三段。视频是视觉中心，
+                 所有控件都在画面之外，画面上只留一个跌倒报警叠层。 -->
             <div class="fx-mon">
+              <!-- 状态条：状态点 + 文件名 + 规格，视图切换器靠右 -->
               <div class="fx-mon-bar">
                 <span class="fx-mon-state" id="monState" data-s="idle"><i></i><b>未选择视频</b></span>
                 <span class="fx-mon-name" id="monName">未选择</span>
@@ -250,6 +254,7 @@
                 </div>
               </div>
 
+              <!-- 画布：三层叠放，z-index 由低到高是空态 < 加载态 < 报警叠层 -->
               <div class="fx-mon-stage">
                 <video id="v" muted loop playsinline preload="metadata"></video>
                 <div class="fx-mon-alert" id="monAlert" hidden>
@@ -263,6 +268,7 @@
                 </div>
               </div>
 
+              <!-- 控制栏：主操作（播放）> 次操作（事件跳转）> 时间读数，时间轴独占一行 -->
               <div class="fx-mon-ctrl">
                 <div class="fx-mon-ctrl-top">
                   <button class="fx-btn fx-btn-sm is-mon-primary" id="playPause" title="播放 / 暂停">
@@ -292,6 +298,7 @@
               </div>
             </div>
 
+            <!-- 特征视图：同一套外壳，只用 is-compact 压低高度，不抢主画面 -->
             <div class="fx-mon">
               <div class="fx-mon-bar">
                 <span class="fx-mon-title"><svg class="fx-ico fx-ico-sm"><use href="#i-photo"/></svg>骨骼特征视图</span>
