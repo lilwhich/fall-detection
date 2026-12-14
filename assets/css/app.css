@@ -40,13 +40,22 @@
   --fx-idle: #6b7c90;
   --fx-idle-soft: #eef1f5;
 
-  /* 监控区（深色） */
-  --fx-mon: #0c141f;
-  --fx-mon-2: #111c29;
-  --fx-mon-3: #16232f;
-  --fx-mon-line: #1f2f3f;
-  --fx-mon-ink: #c8d6e6;
-  --fx-mon-ink-2: #8ba0b8;
+  /* 监控工作站（深色）：画布最暗、控制栏次之、浮层最亮——画面永远是主角。
+     分割线全场只用 3 处（状态条底、控制栏顶、画布边），不再到处描边 */
+  --fx-mon-canvas: #0a0f16;
+  --fx-mon-bar: #121b26;
+  --fx-mon-ctl: #1b2633;
+  --fx-mon-ctl-hi: #24313f;
+  --fx-mon-line: #253241;
+  --fx-mon-ink: #dbe6f2;
+  --fx-mon-ink-2: #8fa3b8;
+  --fx-mon-ink-3: #5d7186;
+  /* 暗底语义色：与浅色状态卡同源（正常/需关注/疑似/跌倒），提亮到暗底可读 */
+  --fx-mon-ok: #35b87a;
+  --fx-mon-idle: #7b8ea3;
+  --fx-mon-warn: #d9a017;
+  --fx-mon-suspect: #e8842c;
+  --fx-mon-fall: #e5484d;
 
   /* 形状与层次：外层容器比控件圆一档，按钮嵌在卡片里才读得出「嵌套」，
      而不是和卡片同圆角平铺成一片 */
@@ -455,17 +464,30 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-btn.is-danger-solid.is-busy::after,
 .fx-btn.is-mon-primary.is-busy::after { color: #fff; }
 
-/* 深色监控区内的控件：暗底、亮边、hover 提亮，不用浅色描边 */
-.fx-monitor .fx-btn, .fx-btn.is-mon {
-  background: var(--fx-mon-3); border-color: #2a3d50; color: var(--fx-mon-ink); box-shadow: none;
+/* 监控工作站内的控件：暗底、细边、hover 提亮一档；不使用浅色描边 */
+.fx-mon .fx-btn, .fx-btn.is-mon {
+  background: var(--fx-mon-ctl); border-color: var(--fx-mon-line); color: var(--fx-mon-ink); box-shadow: none;
 }
-.fx-monitor .fx-btn:hover, .fx-btn.is-mon:hover {
-  background: #1e2e3d; border-color: #3b556e; color: #e8f0f9;
+.fx-mon .fx-btn:hover, .fx-btn.is-mon:hover {
+  background: var(--fx-mon-ctl-hi); border-color: #33475b; color: #eef4fa;
 }
-.fx-monitor .fx-btn:active, .fx-btn.is-mon:active {
-  background: #101a26; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4);
+.fx-mon .fx-btn:active, .fx-btn.is-mon:active {
+  background: var(--fx-mon-bar); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45);
 }
-.fx-monitor .fx-btn:focus-visible, .fx-btn.is-mon:focus-visible { outline-color: #6ea8e0; }
+.fx-mon .fx-btn:focus-visible, .fx-btn.is-mon:focus-visible { outline-color: #6ea8e0; }
+
+/* 图标按钮（上一事件 / 下一事件）：与文字按钮同高，靠边线区分 */
+.fx-icon-btn.is-mon {
+  background: var(--fx-mon-ctl); border-color: var(--fx-mon-line); color: var(--fx-mon-ink-2); box-shadow: none;
+}
+.fx-icon-btn.is-mon:hover { background: var(--fx-mon-ctl-hi); border-color: #33475b; color: var(--fx-mon-ink); }
+.fx-icon-btn.is-mon:active { background: var(--fx-mon-bar); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); }
+.fx-icon-btn.is-mon:focus-visible { outline-color: #6ea8e0; }
+.fx-icon-btn.is-mon:is([disabled], [aria-disabled="true"]) {
+  background: var(--fx-mon-bar); border-color: #1c2836; color: var(--fx-mon-ink-3); cursor: not-allowed;
+}
+
+/* 主操作（播放 / 暂停）：全站唯一使用品牌色的地方 */
 .fx-btn.is-mon-primary {
   background: var(--fx-brand); border-color: var(--fx-brand-edge); color: #fff; font-weight: 600;
   box-shadow: var(--fx-ctl-shadow), var(--fx-ctl-hi);
@@ -482,16 +504,16 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   background: var(--fx-surface-3); border-color: var(--fx-line);
   color: var(--fx-ink-4); box-shadow: none; cursor: not-allowed; transform: none;
 }
-/* 深色区禁用：底色退到比暗底更暗，不靠透明度 */
-.fx-monitor .fx-btn:is([disabled], [aria-disabled="true"]) {
-  background: #16222f; border-color: #223141; color: #4e6478;
+/* 监控区内禁用：底色退到比控制栏更暗一档，不靠透明度 */
+.fx-mon .fx-btn:is([disabled], [aria-disabled="true"]) {
+  background: var(--fx-mon-bar); border-color: #1c2836; color: var(--fx-mon-ink-3);
 }
 .fx-btn:is([disabled], [aria-disabled="true"]):hover,
 .fx-btn.is-primary:is([disabled], [aria-disabled="true"]):hover {
   background: var(--fx-surface-3); border-color: var(--fx-line); color: var(--fx-ink-4);
 }
-.fx-monitor .fx-btn:is([disabled], [aria-disabled="true"]):hover {
-  background: #16222f; border-color: #223141; color: #4e6478;
+.fx-mon .fx-btn:is([disabled], [aria-disabled="true"]):hover {
+  background: var(--fx-mon-bar); border-color: #1c2836; color: var(--fx-mon-ink-3);
 }
 /* 关联控件：禁用时连图标一起降级，避免亮图标配灰字 */
 .fx-btn:is([disabled], [aria-disabled="true"]) .fx-ico { opacity: .55; }
@@ -569,13 +591,13 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 }
 .fx-seg button.is-missing { position: relative; }
 
-/* 深色区分段控件（特征特写 / 分屏对照） */
-.fx-seg.is-dark { background: #101a26; border-color: #243646; }
+/* 监控工作站内的分段控件（特征特写 / 分屏对照）：轨道内凹，选中项只靠明度差 */
+.fx-seg.is-dark { background: var(--fx-mon-canvas); border-color: var(--fx-mon-line); }
 .fx-seg.is-dark button { color: var(--fx-mon-ink-2); }
-.fx-seg.is-dark button:hover:not(.on) { background: rgba(255, 255, 255, .07); color: #dbe7f5; }
+.fx-seg.is-dark button:hover:not(.on) { background: rgba(255, 255, 255, .06); color: var(--fx-mon-ink); }
 .fx-seg.is-dark button.on {
-  background: #203549; color: #eef5fd;
-  box-shadow: inset 0 0 0 1px #3a5878, 0 1px 3px rgba(0, 0, 0, .35);
+  background: var(--fx-mon-ctl-hi); color: #f2f7fc;
+  box-shadow: inset 0 0 0 1px #354a5f, 0 1px 2px rgba(0, 0, 0, .4);
 }
 /* 切换时让选中框轻微「落位」，用一次 180ms 的描边收拢确认选择，
    之后停在静态阴影上——不做位移，不推动布局 */
@@ -824,30 +846,53 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
 .fx-bar.is-ok > i { background: var(--fx-ok); }
 .fx-bar.is-fall > i { background: var(--fx-fall); }
 
-/* ---------------------------------------------------------------- 监控区（深色） */
-.fx-monitor {
-  background: var(--fx-mon);
-  border: 1px solid #1a2836;
+/* ---------------------------------------------------------------- 监控工作站（深色） */
+/* 明度阶梯：画布（最暗）< 状态条 < 控制栏 < 浮层（最亮）。视频永远是视觉中心。
+   分割线全场只用 3 处：状态条底边、控制栏顶边、时间轴内缘；其余靠明度差区分。 */
+.fx-mon {
+  background: var(--fx-mon-bar);
+  border: 1px solid var(--fx-mon-line);
   border-radius: var(--fx-r);
   overflow: hidden;
   color: var(--fx-mon-ink);
 }
-.fx-monitor-head {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 12px;
+
+/* 状态条：状态点 + 文件名 + 规格，视图切换靠右 */
+.fx-mon-bar {
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  background: var(--fx-mon-bar);
   border-bottom: 1px solid var(--fx-mon-line);
-  background: var(--fx-mon-2);
 }
-.fx-monitor-head h3 { font-size: var(--fx-fs-sm); font-weight: 600; color: #dce8f6; display: flex; align-items: center; gap: 7px; }
-.fx-monitor-head .fx-mon-tag {
-  font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-2);
-  border: 1px solid var(--fx-mon-line); border-radius: 3px; padding: 1px 5px;
+.fx-mon-state { display: inline-flex; align-items: center; gap: 7px; flex: none; }
+.fx-mon-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--fx-mon-idle); flex: none; }
+.fx-mon-state b { font-size: var(--fx-fs-sm); font-weight: 600; color: var(--fx-mon-ink); white-space: nowrap; }
+.fx-mon-state[data-s="run"] i { background: var(--fx-mon-ok); }
+.fx-mon-state[data-s="suspect"] i { background: var(--fx-mon-suspect); }
+.fx-mon-state[data-s="fall"] i { background: var(--fx-mon-fall); }
+.fx-mon-state[data-s="fall"] b { color: var(--fx-mon-fall); }
+.fx-mon-name {
+  font-size: var(--fx-fs-sm); font-weight: 600; color: var(--fx-mon-ink);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fx-mon-spec {
+  font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-3);
   font-family: var(--fx-font-mono);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.fx-video-stage {
+.fx-mon-bar .fx-seg.is-dark { margin-left: auto; flex: none; }
+.fx-mon-title {
+  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  font-size: var(--fx-fs-sm); font-weight: 600; color: var(--fx-mon-ink);
+}
+.fx-mon-title .fx-ico { color: var(--fx-mon-ink-2); }
+
+/* 画布：最暗一档。视频按真实宽高比完整显示，绝不裁切人体 */
+.fx-mon-stage {
   position: relative;
-  background: var(--fx-mon-2);
   display: grid; place-items: center;
+  background: var(--fx-mon-canvas);
   min-height: 240px;
 }
 /* 屏幕贴合：--fx-ar 由检测页脚本在 loadedmetadata 写入（视频宽 / 高）。
@@ -855,61 +900,117 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
    画面以外的区域是比纯黑略亮的机身色，读起来是屏幕边框，而不是「没用的黑边」。
    宽度取 min(容器宽, 最大高度 × 宽高比)，高度由 aspect-ratio 推出，
    因此 max-height 永远不会真正触发，画面比例始终被保留。 */
-.fx-video-stage video {
+.fx-mon-stage video {
   display: block;
   width: min(100%, calc(min(50vh, 560px) * var(--fx-ar, 1.3333)));
   aspect-ratio: var(--fx-ar, 1.3333);
   max-height: min(50vh, 560px);
   object-fit: contain;
-  background: #05090e;
 }
 /* 辅助画面（特征视图）不抢主画面的高度 */
-.fx-video-stage.is-compact { min-height: 180px; }
-.fx-video-stage.is-compact video {
+.fx-mon-stage.is-compact { min-height: 180px; }
+.fx-mon-stage.is-compact video {
   width: min(100%, calc(min(32vh, 360px) * var(--fx-ar, 1.3333)));
   max-height: min(32vh, 360px);
 }
-.fx-video-stage .fx-video-empty {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  color: var(--fx-mon-ink-2); font-size: var(--fx-fs-sm); text-align: center; line-height: 1.9;
+
+/* 报警叠层：只在真的检测到跌倒时出现，贴左上角，不遮挡人体 */
+.fx-mon-alert {
+  position: absolute; left: 10px; top: 10px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 10px;
+  border-radius: var(--fx-ctl-r);
+  background: var(--fx-mon-fall); color: #fff;
+  font-size: var(--fx-fs-sm); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+}
+.fx-mon-alert[hidden] { display: none; }
+
+/* 加载态：整块画布压暗，只留一行提示，不做进度条装饰 */
+.fx-mon-load {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--fx-mon-canvas);
+  color: var(--fx-mon-ink-2); font-size: var(--fx-fs-sm);
+}
+.fx-mon-load[hidden] { display: none; }
+.fx-mon-load i {
+  width: 14px; height: 14px; flex: none;
+  border: 2px solid var(--fx-mon-ink-3); border-right-color: transparent;
+  border-radius: 50%; animation: fx-spin .8s linear infinite;
 }
 
-/* 时间轴 */
-.fx-timeline-wrap { padding: 10px 12px 8px; border-top: 1px solid var(--fx-mon-line); background: var(--fx-mon-2); }
-.fx-timeline-label { display: flex; align-items: center; justify-content: space-between; font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-2); margin-bottom: 6px; }
+/* 空态：图标 + 主文案 + 弱化引导，居中但不撑满画面；不透明底覆盖残留 poster */
+.fx-mon-empty {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 16px; text-align: center;
+  background: var(--fx-mon-canvas);
+  color: var(--fx-mon-ink-2); font-size: var(--fx-fs-sm); line-height: 1.6;
+}
+.fx-mon-empty .fx-ico { width: 26px; height: 26px; color: var(--fx-mon-ink-3); }
+.fx-mon-empty b { color: var(--fx-mon-ink); font-weight: 600; }
+.fx-mon-empty span { font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-3); max-width: 28em; }
+
+/* 控制栏：主操作在左，事件跳转次之，时间读数右对齐；时间轴独占一行 */
+.fx-mon-ctrl {
+  background: var(--fx-mon-ctl);
+  border-top: 1px solid var(--fx-mon-line);
+  padding: 8px 10px 10px;
+}
+.fx-mon-ctrl-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.fx-mon-clock {
+  margin-left: auto; display: inline-flex; align-items: baseline; gap: 3px;
+  font-family: var(--fx-font-mono); font-size: var(--fx-fs-micro);
+  color: var(--fx-mon-ink-2); white-space: nowrap;
+}
+.fx-mon-clock b { color: var(--fx-mon-ink); font-weight: 600; font-size: var(--fx-fs-sm); }
+.fx-mon-clock-sep { color: var(--fx-mon-ink-3); }
+
+/* 时间轴：轨道内凹在控制栏上，段块用暗底语义色 */
 .fx-timeline {
   position: relative; height: 26px; border-radius: 4px;
-  background: var(--fx-mon-3); cursor: pointer; overflow: hidden;
+  background: var(--fx-mon-canvas); cursor: pointer; overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--fx-mon-line);
 }
 .fx-timeline .fx-seg {
   position: absolute; top: 0; bottom: 0;
   font-size: 9.5px; color: rgba(255, 255, 255, .92);
   display: flex; align-items: center; justify-content: center;
   overflow: hidden; white-space: nowrap;
-  border-right: 1px solid rgba(0, 0, 0, .25);
-  opacity: .9;
+  border-right: 1px solid rgba(0, 0, 0, .3);
+  opacity: .88;
   /* 这里的 .fx-seg 是时间轴上的段块，不是分段控件：清掉控件形的圆角与内边距 */
   border-radius: 0; padding: 0;
 }
 .fx-timeline .fx-seg:hover { opacity: 1; }
 .fx-timeline .fx-evmark {
   position: absolute; top: 0; bottom: 0; width: 2px;
-  background: #ff6b6b; box-shadow: 0 0 0 1px rgba(255, 107, 107, .35);
+  background: var(--fx-mon-fall); box-shadow: 0 0 0 1px rgba(229, 72, 77, .35);
 }
 .fx-timeline .fx-playhead {
   position: absolute; top: -2px; bottom: -2px; width: 2px;
-  background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, .7);
+  background: #fff; box-shadow: 0 0 4px rgba(255, 255, 255, .55);
   pointer-events: none; left: 0;
 }
-.fx-axis { display: flex; justify-content: space-between; font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-2); font-family: var(--fx-font-mono); margin-top: 4px; }
 
+/* 图例 + 次要信息：图例在左，编码与事件计数右对齐 */
 .fx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fx-fs-micro); color: var(--fx-ink-3); }
 .fx-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .fx-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-.fx-monitor .fx-legend { color: var(--fx-mon-ink-2); }
-
-.fx-monitor-foot { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--fx-mon-line); flex-wrap: wrap; }
-.fx-monitor-foot .fx-meta-text { font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-2); font-family: var(--fx-font-mono); }
+.fx-mon .fx-legend { color: var(--fx-mon-ink-2); }
+.fx-mon .fx-legend i.is-ok { background: var(--fx-mon-ok); }
+.fx-mon .fx-legend i.is-idle { background: var(--fx-mon-idle); }
+.fx-mon .fx-legend i.is-warn { background: var(--fx-mon-warn); }
+.fx-mon .fx-legend i.is-suspect { background: var(--fx-mon-suspect); }
+.fx-mon .fx-legend i.is-fall { background: var(--fx-mon-fall); }
+.fx-mon .fx-legend i.is-mark { width: 2px; height: 11px; border-radius: 1px; background: var(--fx-mon-fall); }
+.fx-mon-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+.fx-mon-meta {
+  font-size: var(--fx-fs-micro); color: var(--fx-mon-ink-3);
+  font-family: var(--fx-font-mono); white-space: nowrap;
+}
+.fx-mon-foot #meta { margin-left: auto; }
 
 /* ---------------------------------------------------------------- 检测工作台 */
 /* 左栏收窄到 1.5fr：4:3 画面在宽栏里两侧黑边过大，收窄后边框变薄，
@@ -1308,6 +1409,14 @@ body.fx-collapsed .fx-brand { justify-content: center; padding: 0; }
   .fx-barrow { grid-template-columns: 84px minmax(0, 1fr); }
   .fx-barrow-val { grid-column: 2; text-align: left; }
   .fx-progress { left: 12px; right: 12px; width: auto; }
+  /* 窄屏监控工作站：状态条让出整行给视图切换，规格信息下沉到控制栏 */
+  .fx-mon-bar { gap: 4px 8px; }
+  .fx-mon-bar .fx-seg.is-dark { margin-left: 0; width: 100%; }
+  .fx-mon-bar .fx-seg.is-dark button { flex: 1 1 0; }
+  .fx-mon-spec { flex: 1 1 100%; }
+  .fx-mon-ctrl-top { gap: 6px; }
+  .fx-mon-clock { margin-left: auto; }
+  .fx-mon-foot #meta { margin-left: 0; }
 }
 
 /* 触屏 / 粗指针：控件按可点区域放大，别让 32px 的小件在平板上点不中。

@@ -16,6 +16,13 @@
     "下坠": "#e8842c",
     "倒地": "#d63939"
   };
+  var SEG_COLOR_DARK = {
+    "站立/行走": "var(--fx-mon-ok)",
+    "静止": "var(--fx-mon-idle)",
+    "倾斜": "var(--fx-mon-warn)",
+    "下坠": "var(--fx-mon-suspect)",
+    "倒地": "var(--fx-mon-fall)"
+  };
   var MODE_LABEL = { rule: "规则系统", mlp: "MLP", tcn: "TCN" };
   var CLASS_NAME = ["正常活动", "跌倒", "主动躺下"];
   var CLASS_COLOR = ["var(--fx-ok)", "var(--fx-fall)", "var(--fx-warn)"];
@@ -228,6 +235,10 @@
     FX.$("monSpec").textContent = "—";
     FX.$("meta").textContent = "";
     FX.$("tlHint").textContent = "—";
+    FX.$("monT").textContent = "0.00";
+    setMonState("idle", "未选择视频");
+    setMonAlert("");
+    setMonLoading(false);
     FX.$("evlist").innerHTML = "";
     FX.$("badge").innerHTML = "";
     FX.$("log").innerHTML = '<tr><td colspan="4" class="fx-empty">选择视频后显示逐帧动作分段与跌倒事件</td></tr>';
@@ -335,7 +346,7 @@
     // 保证画面完整、不裁切人体），画面以外区域由机身色填充。
     function applyAspect(v) {
       if (!v || !v.videoWidth || !v.videoHeight) return;
-      var stage = v.closest(".fx-video-stage");
+      var stage = v.closest(".fx-mon-stage");
       if (stage) stage.style.setProperty("--fx-ar", (v.videoWidth / v.videoHeight).toFixed(4));
     }
 
@@ -353,6 +364,11 @@
     });
     elVideo.addEventListener("play", updatePlayBtn);
     elVideo.addEventListener("pause", updatePlayBtn);
+    elVideo.addEventListener("loadstart", function () {
+      if (elVideo.getAttribute("src")) setMonLoading(true);
+    });
+    elVideo.addEventListener("loadeddata", function () { setMonLoading(false); });
+    elVideo.addEventListener("error", function () { setMonLoading(false); });
     elFeature.addEventListener("loadedmetadata", function () {
       applyAspect(elFeature);
       syncFeature();
@@ -384,6 +400,43 @@
     t.textContent = elVideo.paused ? "播放" : "暂停";
   }
 
+  var monKey = "", monAlertKey = "";
+
+  function setMonState(s, text) {
+    var key = s + "|" + text;
+    if (key === monKey) return;
+    monKey = key;
+    var el = FX.$("monState");
+    if (!el) return;
+    el.setAttribute("data-s", s);
+    var b = el.querySelector("b");
+    if (b) b.textContent = text;
+  }
+
+  function setMonAlert(text) {
+    if (text === monAlertKey) return;
+    monAlertKey = text;
+    var el = FX.$("monAlert");
+    if (!el) return;
+    if (!text) { el.hidden = true; return; }
+    var t = FX.$("monAlertText");
+    if (t) t.textContent = text;
+    el.hidden = false;
+  }
+
+  function setMonLoading(on) {
+    var el = FX.$("monLoad");
+    if (el) el.hidden = !on;
+  }
+
+  function setMonVerdict(fall) {
+    if (!S.data) { setMonState("idle", "未选择视频"); setMonAlert(""); return; }
+    if (fall) { setMonState("fall", "检测到跌倒"); setMonAlert("跌倒事件"); return; }
+    setMonAlert("");
+    var paused = !!elVideo && elVideo.paused;
+    setMonState(paused ? "ready" : "run", paused ? "已暂停" : "分析中");
+  }
+
   /* ---------------------------------------------------------- 时间轴 */
   function renderTimeline() {
     var tl = FX.$("tl");
@@ -394,7 +447,7 @@
       d.className = "fx-seg";
       d.style.left = (s.start / S.dur * 100) + "%";
       d.style.width = Math.max(0.6, (s.end - s.start) / S.dur * 100) + "%";
-      d.style.background = SEG_COLOR[s.label] || "#64748b";
+      d.style.background = SEG_COLOR_DARK[s.label] || "var(--fx-mon-idle)";
       if ((s.end - s.start) > 0.42) d.textContent = s.label;
       d.title = s.label + " " + s.start.toFixed(2) + "–" + s.end.toFixed(2) + " s";
       d.addEventListener("click", function (e) {
@@ -593,17 +646,20 @@
     if (!S.data || !elVideo) return;
     var t = elVideo.currentTime || 0;
     var f = frameAt(t);
+    var fallNow = false;
     if (f) {
       FX.$("tnow").textContent = t.toFixed(2);
+      var mt = FX.$("monT");
+      if (mt) mt.textContent = t.toFixed(2);
       var ph = FX.$("ph");
       if (ph) ph.style.left = Math.min(100, t / S.dur * 100) + "%";
       if (S.MODE === "rule") {
         FX.$("st").textContent = f.state;
         FX.$("st").style.color = SEG_COLOR[f.state] || "var(--fx-idle)";
-        var isFall = f.state === "倒地" && (S.data.events || []).some(function (e) {
+        fallNow = f.state === "倒地" && (S.data.events || []).some(function (e) {
           return Math.abs(e.t - f.t) < 0.6;
         });
-        FX.$("badge").innerHTML = isFall
+        FX.$("badge").innerHTML = fallNow
           ? '<div class="fx-alert"><svg class="fx-ico fx-ico-sm"><use href="#i-alert"/></svg>跌倒事件已触发（规则系统确认）</div>'
           : "";
       }
@@ -617,6 +673,7 @@
         f.energy != null ? f.energy.toFixed(2) : "—", (f.energy || 0) >= 0.5);
     }
     updateProbs(t);
+    if (S.MODE === "rule") setMonVerdict(fallNow);
     if (FX.charts) FX.charts.setCursor(t);
   }
 
@@ -648,6 +705,7 @@
           stEl.style.color = "var(--fx-ink-3)";
         }
         if (FX.$("badge")) FX.$("badge").innerHTML = "";
+        setMonVerdict(false);
       }
       if (FX.$("stSource")) FX.$("stSource").textContent = S.MODE === "rule" ? "规则系统" : MODE_LABEL[S.MODE] + "（未运行）";
       return;
@@ -666,6 +724,7 @@
         FX.$("st").style.color = "var(--fx-fall)";
       }
       if (FX.$("badge")) FX.$("badge").innerHTML = "";
+      setMonVerdict(false);
       if (FX.$("stSource")) {
         FX.$("stSource").textContent = MODE_LABEL[S.MODE] + " · 姿态输入不足";
       }
@@ -691,6 +750,7 @@
     FX.$("st").style.color = CLASS_COLOR[cls];
 
     var inEv = (r.events || []).some(function (e) { return t >= e.t_start - 0.01 && t <= e.t_end + 0.01; });
+    setMonVerdict(inEv);
     FX.$("badge").innerHTML = inEv
       ? '<div class="fx-alert"><svg class="fx-ico fx-ico-sm"><use href="#i-alert"/></svg>' +
         MODE_LABEL[S.MODE] + " 报警区间（p≥" + r.thr + "）</div>"

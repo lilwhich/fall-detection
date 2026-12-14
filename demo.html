@@ -29,6 +29,8 @@
   <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13 -8z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v14l-9 -7z"/><path d="M6 5v14"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v14l9 -7z"/><path d="M18 5v14"/></symbol>
   <symbol id="i-sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M8 11h8v7h-8z"/><path d="M8 15h8"/><path d="M11 11v7"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227z"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12h-2c-.894 0 -1.662 -.857 -1.761 -2c-.296 -3.45 -.749 -6 -2.749 -6s-2.5 3.582 -2.5 8s-.5 8 -2.5 8s-2.452 -2.547 -2.749 -6c-.1 -1.147 -.867 -2 -1.763 -2h-2"/></symbol>
@@ -237,62 +239,67 @@
         <div class="fx-detect">
 
           <div class="fx-stack">
-            <div class="fx-monitor">
-              <div class="fx-monitor-head">
-                <h3><svg class="fx-ico"><use href="#i-detect"/></svg>监控画面</h3>
-                <span class="fx-mon-tag" id="monName">未选择</span>
-                <span class="fx-mon-tag" id="monSpec">—</span>
-                <div class="fx-seg is-dark" id="modes" style="margin-left:auto">
+            <div class="fx-mon">
+              <div class="fx-mon-bar">
+                <span class="fx-mon-state" id="monState" data-s="idle"><i></i><b>未选择视频</b></span>
+                <span class="fx-mon-name" id="monName">未选择</span>
+                <span class="fx-mon-spec" id="monSpec">—</span>
+                <div class="fx-seg is-dark" id="modes">
                   <button data-m="feature" class="on">特征特写</button>
                   <button data-m="sidebyside">分屏对照</button>
                 </div>
               </div>
 
-              <div class="fx-video-stage">
-                <video id="v" muted loop playsinline controls preload="metadata"></video>
-                <div class="fx-video-empty" id="videoEmpty">
-                  尚未选择视频
-                  <small style="display:block;font-size:11.5px;opacity:.75;margin-top:6px">
-                    从上方下拉选择素材，或直接把视频文件拖入窗口
-                  </small>
+              <div class="fx-mon-stage">
+                <video id="v" muted loop playsinline preload="metadata"></video>
+                <div class="fx-mon-alert" id="monAlert" hidden>
+                  <svg class="fx-ico fx-ico-sm"><use href="#i-alert"/></svg><span id="monAlertText">跌倒</span>
+                </div>
+                <div class="fx-mon-load" id="monLoad" hidden><i></i><span>正在载入视频</span></div>
+                <div class="fx-mon-empty" id="videoEmpty">
+                  <svg class="fx-ico"><use href="#i-detect"/></svg>
+                  <b>尚未选择视频</b>
+                  <span>从上方下拉选择素材，或直接把视频文件拖入窗口</span>
                 </div>
               </div>
 
-              <div class="fx-timeline-wrap">
-                <div class="fx-timeline-label">
-                  <span>动作时间轴 · 点击跳转</span>
-                  <span id="tlHint">—</span>
+              <div class="fx-mon-ctrl">
+                <div class="fx-mon-ctrl-top">
+                  <button class="fx-btn fx-btn-sm is-mon-primary" id="playPause" title="播放 / 暂停">
+                    <svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg><span id="playPauseText">播放</span>
+                  </button>
+                  <button class="fx-icon-btn fx-icon-btn-sm is-mon" id="prevEv" title="上一个事件" aria-label="上一个事件">
+                    <svg class="fx-ico fx-ico-sm"><use href="#i-prev"/></svg>
+                  </button>
+                  <button class="fx-icon-btn fx-icon-btn-sm is-mon" id="nextEv" title="下一个事件" aria-label="下一个事件">
+                    <svg class="fx-ico fx-ico-sm"><use href="#i-next"/></svg>
+                  </button>
+                  <span class="fx-mon-clock"><b id="monT">0.00</b> s<span class="fx-mon-clock-sep">/</span><span id="dur">—</span></span>
                 </div>
                 <div class="fx-timeline" id="tl"><div class="fx-playhead" id="ph" style="left:0"></div></div>
-                <div class="fx-axis"><span>0.00 s</span><span id="dur">—</span></div>
-                <div class="fx-legend" style="margin-top:8px">
-                  <span><i style="background:#2f9e6b"></i>站立/行走</span>
-                  <span><i style="background:#7b8ea3"></i>静止</span>
-                  <span><i style="background:#d9a017"></i>倾斜</span>
-                  <span><i style="background:#e8842c"></i>下坠</span>
-                  <span><i style="background:#d63939"></i>倒地</span>
-                  <span><i style="background:#ff6b6b;height:11px;width:2px"></i>跌倒事件</span>
+                <div class="fx-mon-foot">
+                  <div class="fx-legend">
+                    <span><i class="is-ok"></i>站立/行走</span>
+                    <span><i class="is-idle"></i>静止</span>
+                    <span><i class="is-warn"></i>倾斜</span>
+                    <span><i class="is-suspect"></i>下坠</span>
+                    <span><i class="is-fall"></i>倒地</span>
+                    <span><i class="is-mark"></i>跌倒事件</span>
+                  </div>
+                  <span class="fx-mon-meta" id="meta"></span>
+                  <span class="fx-mon-meta" id="tlHint">—</span>
                 </div>
-              </div>
-
-              <div class="fx-monitor-foot">
-                <button class="fx-btn fx-btn-sm is-mon-primary" id="playPause" title="播放 / 暂停">
-                  <svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg><span id="playPauseText">播放</span>
-                </button>
-                <button class="fx-btn fx-btn-sm" id="prevEv" title="上一个事件">上一事件</button>
-                <button class="fx-btn fx-btn-sm" id="nextEv" title="下一个事件">下一事件</button>
-                <span class="fx-meta-text" id="meta"></span>
               </div>
             </div>
 
-            <div class="fx-monitor">
-              <div class="fx-monitor-head">
-                <h3><svg class="fx-ico"><use href="#i-photo"/></svg>骨骼特征视图</h3>
-                <span class="fx-mon-tag">逐帧同步 · 蓝点=骨架 · 黄框=前景 · 暖色=运动</span>
+            <div class="fx-mon">
+              <div class="fx-mon-bar">
+                <span class="fx-mon-title"><svg class="fx-ico fx-ico-sm"><use href="#i-photo"/></svg>骨骼特征视图</span>
+                <span class="fx-mon-spec">逐帧同步 · 蓝点=骨架 · 黄框=前景 · 暖色=运动</span>
               </div>
-              <div class="fx-video-stage is-compact">
+              <div class="fx-mon-stage is-compact">
                 <video id="vf" muted loop playsinline preload="auto"></video>
-                <div class="fx-video-empty" id="vfEmpty">该视频没有生成特征视图</div>
+                <div class="fx-mon-empty" id="vfEmpty">该视频没有生成特征视图</div>
               </div>
             </div>
           </div>
