@@ -65,7 +65,7 @@ python -m dl.registry                    # 自检：五折权重是否齐全、�
 ```
 
 只需命令行复现规则系统结论：`python -m fall_detect videos/2.mp4`。
-完整验收：`python tests/run_all.py --strict`（289 项，自动起临时服务与无头浏览器）。
+完整验收：`python tests/run_all.py --strict`（356 项，自动起临时服务与无头浏览器）。
 
 系统架构与数据流：`docs/architecture.svg`。面试向的审计与问答：`docs/interview_audit.md`、`docs/interview_prep.md`（39 问）。
 
@@ -73,12 +73,45 @@ python -m dl.registry                    # 自检：五折权重是否齐全、�
 
 ## 检测结果
 
-| 视频 | 规格 | 时长 | 跌倒次数 | 检出时刻 | 生效路线 | 能量门控 |
+| 视频 | 规格 | 时长 | 门控确认跌倒次数 | 检出时刻 | 生效路线 | 能量门控 |
 |---|---|---|---|---|---|---|
 | `1.mp4`（后倒） | 640×480 · 30fps | 3.03s | **1** | 2.03s | B 路（背景建模几何） | 通过（ratio 2.78 / drop 0.084） |
 | `2.mp4`（前扑） | 640×480 · 25fps | 2.00s | **1** | 1.08s | A 路（姿态形态翻转） | 通过（ratio 6.04 / drop 0.020） |
 
 两段视频恰好各由一路独立命中，这也是双路设计的初衷——**没有哪一路是万能的，但它们叠起来能互相兜住**。
+
+### 事件口径：`gate`、`fall_count` 与统计字段
+
+演示台导出 JSON（`output/demo/<视频>.json`）中每条事件带 `gate` 字段，三种取值含义不同：
+
+| gate 取值 | 含义 | 所在数组 | 是否计入 `fall_count` |
+|---|---|---|---|
+| `通过` | 融合检测（A/B 路原始事件融合成的簇）通过能量门控 | `events` | 是 |
+| `否决` | 融合检测被能量门控否决，保留为「疑似跌倒」 | `rejected` | 否 |
+| `未参与` | 纯形态候选：倒地子段没有归属的原始/融合事件，由形态规则补出（`rule="morphology"`、`cluster=null`），未经过门控判定 | `events` | **是** |
+
+`fall_count` 保留为兼容字段，定义是 **`len(events)`**。**它是导出的事件条数，不是真实动作次数**：
+既包含门控确认事件，也包含 `gate="未参与"` 的形态候选；还可能是同一连续动作被切成多段后的多条（本修复不做动作级去重）。
+因此 `fall_count` **不能直接等同于经门控确认的跌倒次数，更不能等同于实际跌倒动作次数**。
+
+建议统一记录以下五项统计字段（定义如下，数值可由现有检测/导出结果复算；本轮不新增 JSON 字段、不改 UI）：
+
+| 指标 | 定义 | 说明 |
+|---|---|---|
+| `raw_event_count` | 融合前原始事件总数（A 路 `ev_a` + B 路 `ev_b`） | 即 `raw_all` 长度 |
+| `cluster_count` | 融合簇总数（`kept` + `rejected` 的簇数） | 按簇 `id` 去重后的单位 |
+| `confirmed_fall_count` | `events` 中 `gate="通过"` 的条数 | 门控确认的事件数（事件级，仍非动作级） |
+| `morphology_candidate_count` | `events` 中 `gate="未参与"` 的条数（`rule="morphology"`） | 纯形态候选 |
+| `rejected_count` | `rejected` 的条数（`gate="否决"`） | 门控否决保留项 |
+
+关系：`fall_count = confirmed_fall_count + morphology_candidate_count`。8 段素材的逐视频计数见 `docs/event_link_diff.md`。
+示例：`urfd-adl-34-cam0` 的 `fall_count=3` 全部是 `gate="未参与"` 形态候选（`confirmed_fall_count=0`、`rejected_count=2`）；`urfd-fall-06-cam0` 的 `fall_count=2` 中 `confirmed_fall_count=1`、`morphology_candidate_count=1`。
+
+### Commit 1 修复范围与已知限制
+
+- **本次修复范围**：原始事件与融合簇的关联（改用事件 `id` / 帧索引，去掉浮点时间戳匹配）、消除原始事件被相邻倒地子段重复借用、统一门控语义（通过 / 否决 / 未参与）与 fail-closed 导出。
+- **已知限制**：Commit 1 **不代表已完成真实动作级去重**。若同一次连续动作被切为多个形态段、或原始事件相隔超过融合窗而成为多个簇，仍会导出多条事件；`fall_count` 不是动作次数。本轮未引入未经验证的时间窗合并，也未修改检测阈值。
+- 实例（人工审核联系表见 `docs/event_link_diff.md`）：`fall-06` 画面为一次连续跌倒动作，导出 `fall_count=2`（1.30s 门控通过 + 0.73s 形态候选）；`adl-34` 画面为一次连续主动下蹲/躺下动作，导出 `fall_count=3`（3 条形态候选、0 条门控确认）。两者都是事件级结果，不等同动作级计数。
 
 结论由 `tests/test_regression.py` 的 **16 项回归检查**锁定：任何改动只要让这两段视频的结论变化，测试即失败。
 
@@ -389,16 +422,16 @@ node tests/cdp_interactions.js     # 浏览器真实点击 + 推理闭环（需 
 │   ├── evaluate.py       #   统一指标 + 序列级 bootstrap CI
 │   └── predict.py        #   命令行单序列推理
 ├── acceptance/           # 10 段验收交付：Excel、逐帧 CSV、manifest、两套 5 折权重
-├── tests/                # 七套测试，共 289 项；run_all.py 是总入口
+├── tests/                # 八套测试，共 356 项；run_all.py 是总入口
 │   ├── harness.py        #   PASS/FAIL/SKIP 三态骨架 + 报告（output/test_report.d/*.json）
-│   ├── run_all.py        #   总入口：五个脚本 + 浏览器交互，汇总 output/test_report.json
+│   ├── run_all.py        #   总入口：七个脚本 + 浏览器交互，汇总 output/test_report.json
 │   ├── test_regression.py#   规则系统 16 项（两段课内视频结论与门控参数）
 │   ├── test_dl.py        #   数据层与模型结构 37 项（合成序列 / URFD / torch 三层）
 │   ├── test_acceptance.py#   验收交付数据 40 项（行数、时间戳、标签、折隔离、Excel）
 │   ├── test_inference.py #   深度推理 63 项（建窗、因果、缺失点、可信度门、HTTP 端到端）
 │   ├── test_rule_tools.py#   规则工具链 18 项（完整性、指标函数、CFG 复原、清单校验）
 │   ├── test_frontend.py  #   前端契约 66 项（DOM id、接口、类名前缀、无外链）
-│   └── cdp_interactions.js#  浏览器交互 49 项（真实点击 + 推理闭环 + 异常降级）
+│   └── cdp_interactions.js#  浏览器交互 69 项（真实点击 + 推理闭环 + 异常降级）
 ├── tools/
 │   ├── rule_ablation.py  # 13 组模块消融（完整性门：缺序列/缺能量/帧数不一致即拒绝出结论）
 │   ├── rule_nested.py    # 阈值嵌套验证（外层按视频 5 折，内层选阈值，外层只评一次）
@@ -887,7 +920,7 @@ $P -m dl.build_experiments_archive                           # 汇总实验指�
 $P tools/rule_ablation.py                                     # 规则系统 13 组消融（需 FALL_URFD）
 $P tools/rule_nested.py                                       # 阈值嵌套验证（约 8 秒）
 $P tools/error_analysis.py                                    # 逐事件错误分析
-$P tests/run_all.py --strict                                  # 全量 289 项，一条命令
+$P tests/run_all.py --strict                                  # 全量 356 项，一条命令
 ```
 
 真实浏览器回归（需要本机有 Edge 或 Chrome，会自己起临时服务与无头浏览器）：
@@ -895,7 +928,7 @@ $P tests/run_all.py --strict                                  # 全量 289 项�
 ```bash
 $P tests/run_all.py --strict          # 会自动串起这一层，不用手动开浏览器
 # 也可以单独跑（自己已有服务在 8765 时）：
-node tests/cdp_interactions.js        # 49 项：交互 + 推理闭环 + 异常降级
+node tests/cdp_interactions.js        # 69 项：交互 + 推理闭环 + 异常降级
 ```
 
 四组覆盖：
@@ -928,8 +961,8 @@ node tests/cdp_interactions.js        # 49 项：交互 + 推理闭环 + 异常�
 | 公开数据集 | URFD 70 段全量 | 检出 29/30 = 96.7%，ADL 误报 16/40 = 40.0% |
 | 界面分辨率 | 1920×1080 / 1440×900 / 1366×768 / 1280×720 / 900 窄窗 | 均无横向溢出；≤1023px 侧边栏收为抽屉，检测页转单列 |
 | 前端契约 | 86 个 DOM id 引用 / 14 条接口路由 / 66 项断言 | 全部通过（`tests/test_frontend.py`） |
-| 浏览器交互 | 分页 / 筛选 / 播放 / 事件跳转 / 时间轴 / 模式切换 / **MLP·TCN 真实推理闭环** / 异常降级 | **49 项全部通过**（`tests/cdp_interactions.js`，CDP 驱动无头 Edge） |
-| 全量验收 | 六个脚本 + 浏览器交互，共 289 项断言 | `python tests/run_all.py --strict` → **PASS / 0 FAIL / 0 SKIP**（退出码 0） |
+| 浏览器交互 | 分页 / 筛选 / 播放 / 事件跳转 / 时间轴 / 模式切换 / **MLP·TCN 真实推理闭环** / 异常降级 | **69 项全部通过**（`tests/cdp_interactions.js`，CDP 驱动无头 Edge） |
+| 全量验收 | 七个脚本 + 浏览器交互，共 356 项断言 | `python tests/run_all.py --strict` → **PASS / 0 FAIL / 0 SKIP**（退出码 0） |
 
 ---
 

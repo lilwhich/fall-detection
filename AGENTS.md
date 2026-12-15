@@ -49,7 +49,7 @@ $PY -m pip install -r requirements-dl.txt     # 再加 PyTorch（深度推理/�
 $PY app.py 8765                  # → http://127.0.0.1:8765/demo.html
 
 # 全量回归：PASS/FAIL/SKIP 三态，--strict 时有 SKIP 也判失败
-$PY tests/run_all.py --strict    # 当前基线 309 项全过，退出码 0
+$PY tests/run_all.py --strict    # 当前基线 356 项全过，退出码 0
 
 # 单个模块
 $PY tests/test_frontend.py       # 前端契约（66 项，纯静态检查）
@@ -120,7 +120,7 @@ git diff --stat                   # 大改动确认没有误删
 
 ## 当前状态
 
-`main` 与 `origin/main` 同步，工作区干净；全量测试 309 PASS / 0 FAIL / 0 SKIP。
+`main` 与 `origin/main` 同步，工作区干净；全量测试 356 PASS / 0 FAIL / 0 SKIP。
 
 未完成、可以考虑接手的（按性价比排序）：
 

@@ -151,7 +151,9 @@ def _aspect_run_events(asp, ok_mask, ref, fps, wide_thr, tall_thr, need_frames,
                         ref_ok = np.nanmax(after) - np.nanmin(before) > ref_rise
                 if has_tall or ref_ok:
                     events.append({"t_start": round(j0 / fps, 2),
-                                   "t_confirmed": round((j0 + run_len - 1) / fps, 2)})
+                                   "t_confirmed": round((j0 + run_len - 1) / fps, 2),
+                                   "t_start_idx": int(j0),
+                                   "t_confirmed_idx": int(j0 + run_len - 1)})
             run_len = 0
     return events
 
@@ -163,8 +165,9 @@ def detect_falls_a(feats, fps):
     okm = [f["ok"] for f in feats]
     ev = _aspect_run_events(asp, okm, hip, fps, CFG["asp_wide"], CFG["asp_tall"],
                             CFG["lie_frames"], CFG["hip_rise"], ref_mode="hip")
-    for e in ev:
+    for i, e in enumerate(ev):
         e["route"] = "A"
+        e["id"] = "A%d" % i
     return ev, asp, hip, ang
 
 
@@ -218,8 +221,9 @@ def detect_falls_b(rows, fps):
     okm = [r["ok"] for r in rows]
     ev = _aspect_run_events(asp, okm, cy, fps, CFG["b_wide"], CFG["b_tall"],
                             CFG["b_wide_frames"], CFG["b_cy_rise"], ref_mode="cy")
-    for e in ev:
+    for i, e in enumerate(ev):
         e["route"] = "B"
+        e["id"] = "B%d" % i
     return ev, asp, cy
 
 
@@ -254,7 +258,10 @@ def detect_falls_b_soft(rows, fps):
         if has_tall or (not np.isnan(rise) and rise > CFG["b_cy_rise"]):
             events.append({"t_start": round(start / fps, 2),
                            "t_confirmed": round((start + run - 1) / fps, 2),
-                           "route": "B2"})
+                           "t_start_idx": int(start),
+                           "t_confirmed_idx": int(start + run - 1),
+                           "route": "B2",
+                           "id": "B2-%d" % len(events)})
 
     for i in range(n):
         hit = False
@@ -332,15 +339,27 @@ def energy_feats(energy, fps, t, cy=None):
 
 
 def fuse_events(ev_a, ev_b, window=1.0):
-    """两路事件去重合并: 同一动作被两路各自抓到时(相距 < window)只计一次。"""
+    """两路事件去重合并: 同一动作被两路各自抓到时(相距 < window)只计一次。
+
+    融合事件带稳定 id（F0,F1…）与成员列表 members=[{id,route,t_start_idx,t_confirmed_idx}]，
+    供 demo_export 只按 id 关联，不再依赖浮点时间戳等值匹配。
+    """
     out = []
-    for e in sorted(list(ev_a) + list(ev_b), key=lambda x: x["t_start"]):
+    raw = sorted(list(ev_a) + list(ev_b), key=lambda x: x["t_start"])
+    for pos, e in enumerate(raw):
+        mid = e.get("id") or ("raw%d" % pos)
+        mem = {"id": mid, "route": e.get("route", "?"),
+               "t_start_idx": e.get("t_start_idx"),
+               "t_confirmed_idx": e.get("t_confirmed_idx")}
         if out and abs(e["t_start"] - out[-1]["t_start"]) < window:
-            out[-1]["routes"] += "+" + e["route"]
+            out[-1]["routes"] += "+" + e.get("route", "?")
+            out[-1]["members"].append(mem)
             continue
-        out.append({"t_start": e["t_start"],
+        out.append({"id": "F%d" % len(out),
+                    "t_start": e["t_start"],
                     "t_confirmed": e.get("t_confirmed", e["t_start"]),
-                    "routes": e["route"]})
+                    "routes": e.get("route", "?"),
+                    "members": [mem]})
     return out
 
 
