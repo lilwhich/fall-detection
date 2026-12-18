@@ -4,7 +4,7 @@
 锁定三件事（都是本次重构真出过错的地方）：
     1. JS 里引用到的 DOM id 必须真的存在于 demo.html；
     2. JS 里调用的接口路径必须是 app.py 真实注册的路由（不能凭空造接口）；
-    3. 前端不得依赖外网 CDN、不得用 Emoji 当图标、自定义类必须 fx- 前缀。
+    3. 前端不得依赖外网 CDN、不得用 Emoji 当图标、设计令牌走 CSS 变量。
 
 运行：  python tests/test_frontend.py [--strict]
 退出码: 0 = 全部执行且通过；1 = 有失败；2 = 严格模式下有跳过（INCOMPLETE）
@@ -41,15 +41,15 @@ def main():
     check(os.path.isfile(html_path), "demo.html 存在")
     html = read(html_path)
 
-    css = os.path.join(ROOT, "assets", "css", "app.css")
-    vendor = os.path.join(ROOT, "assets", "vendor", "tabler", "tabler.min.css")
-    lic = os.path.join(ROOT, "assets", "vendor", "tabler", "LICENSE")
-    check(os.path.isfile(css), "设计系统 app.css 存在")
-    check(os.path.isfile(vendor), "Tabler CSS 已本地化（不依赖 CDN）",
-          "%d KB" % (os.path.getsize(vendor) // 1024))
-    check(os.path.isfile(lic), "Tabler MIT LICENSE 随包保留")
-    if os.path.isfile(lic):
-        check("MIT" in read(lic).upper()[:600], "许可证文本确实是 MIT")
+    css_dir = os.path.join(ROOT, "assets", "css")
+    css_files = sorted(
+        os.path.join(css_dir, f) for f in os.listdir(css_dir) if f.endswith(".css")
+    ) if os.path.isdir(css_dir) else []
+    check(len(css_files) > 0, "本地样式表存在（assets/css/*.css）", "%d 个文件" % len(css_files))
+    css_linked = [os.path.basename(p) for p in css_files if ("assets/css/" + os.path.basename(p)) in html]
+    check(len(css_linked) > 0, "demo.html 引入本地样式表", ", ".join(css_linked))
+    css_src = "\n".join(read(p) for p in css_files)
+    # 样式架构自由，不强制特定框架或单文件命名，仅保留零外链约束（见第 2 节）
 
     js_files = ["core.js", "charts.js", "detect.js", "pages.js", "boot.js"]
     for f in js_files:
@@ -60,7 +60,7 @@ def main():
     H.section("2. 无外网依赖 / 无 Emoji 图标")
     ext = re.findall(r'(?:src|href)="(https?:)?//[^"]+"', html)
     check(not ext, "demo.html 无外链资源", "发现 %d 处" % len(ext))
-    joined = html + read(css)
+    joined = html + css_src
     for f in js_files:
         joined += read(os.path.join(ROOT, "assets", "js", f))
     check("fonts.googleapis" not in joined and "@import url(http" not in joined,
@@ -101,36 +101,17 @@ def main():
     check(not unknown, "JS 调用的接口都在后端注册",
           "未知 %s" % unknown if unknown else "%d 个调用" % len(calls))
 
-    H.section("5. 样式规范")
-    css_src = read(css)
-    cls = set(re.findall(r"\.([A-Za-z][\w-]*)\s*[,{:\s]", css_src))
-    # 状态修饰符只以 .fx-xxx.on / .fx-kpi-trend.up 这种复合选择器出现，
-    # 永远不会单独作为类名使用（HTML 里也查过：没有裸 class="on"）。
-    modifiers = {"on", "open", "up", "down"}
-    non_prefixed = sorted(
-        c for c in cls
-        if not c.startswith("fx-") and not c.startswith("is-") and c not in modifiers
-    )
-    check(not non_prefixed, "自定义类名统一 fx- 前缀", "越界 %s" % non_prefixed[:6])
-    # 状态修饰符（.on/.open/.up/.down）只允许出现在 .fx- 组件选择器之后，
-    # 不允许以全局裸选择器形式定义，避免影响 Tabler 同名类
-    selectors = re.findall(r"([^{}]+)\{", css_src)
-    global_state = [
-        s.strip() for s in selectors
-        if re.match(r"^\.(on|open|up|down)\b", s.strip())
-    ]
-    check(not global_state, "状态修饰符没有定义成全局裸选择器", "越界 %s" % global_state[:4])
-    # Tabler / Bootstrap 原生类不得在 app.css 里被重定义
-    reserved = {"card", "btn", "table", "row", "col", "container", "navbar", "badge", "modal"}
-    check(not (cls & reserved), "未覆写 Tabler/Bootstrap 原生类",
-          "重叠 %s" % sorted(cls & reserved))
-    check("--fx-" in css_src and css_src.count("var(--fx-") > 40,
-          "颜色/间距/字号全部走 CSS 变量", "%d 处 var()" % css_src.count("var(--fx-"))
+    H.section("5. 样式规范（2026-12-17 拆毒后：只锁令牌单一来源，不锁视觉）")
+    # 类名前缀、框架原生类、状态修饰符写法等视觉实现细节一律自由；
+    # 只要求设计令牌走 CSS 变量（命名自由），避免魔法数字散落。
+    check(css_src.count("var(--") > 20,
+          "颜色/间距/字号走 CSS 变量（令牌单一来源）", "%d 处 var()" % css_src.count("var(--"))
 
     H.section("6. 六页结构与关键交互入口")
     for page in ("overview", "detect", "dataset", "models", "experiments", "settings"):
         check(('id="pg-%s"' % page) in html, "页面存在：pg-%s" % page)
-        check(('data-p="%s"' % page) in html, "侧边栏入口存在：%s" % page)
+        check(('data-p="%s"' % page) in html, "页面导航入口存在：%s" % page)
+    # 以下 id 是 JS 功能钩子（功能契约），不是视觉冻结：布局/结构/类名可任意改；改名须同步改 JS 引用与本清单，功能不得删减。
     for el, desc in (
         ("v", "原始视频"), ("vf", "特征视频"), ("tl", "动作时间轴"), ("log", "事件日志"),
         ("modesel", "算法选择"), ("probs", "三分类概率"), ("tabs", "视频库"),

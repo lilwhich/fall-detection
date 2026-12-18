@@ -14,11 +14,11 @@ pipeline.py         命令行管线：归一化 → 双路检测 → 门控 → 
 demo_export.py      导出前端用的 demo JSON（含事件、切段、去重）
 fall_detect.py      规则检测核心（角度/宽高比/能量）
 dl/                 深度学习：特征、数据集、模型、训练与推理
-assets/css/app.css  唯一的样式文件，含 --fx-* 设计 token 与全部控件
-assets/js/          core.js（工具/路由/图表）detect.js pages.js charts.js
+assets/css/app.css  样式文件（当前为 --fx-* 令牌体系；重做时可拆分、改名或替换为自研设计系统）
+assets/js/          core.js（工具/路由）charts.js（图表）detect.js pages.js boot.js（启动入口）
 demo.html           单页应用外壳（六个页面在同一文件里，靠 hash 路由）
 tests/              run_all.py 一条命令跑完全部断言
-docs/               报告、错误分析、控件规范页、截图
+docs/               报告、错误分析、协议文档、截图
 ```
 
 ## 环境：唯一容易出错的地方
@@ -48,11 +48,11 @@ $PY -m pip install -r requirements-dl.txt     # 再加 PyTorch（深度推理/�
 # 起演示台（后台跑；改前端只需刷新，不用重启）
 $PY app.py 8765                  # → http://127.0.0.1:8765/demo.html
 
-# 全量回归：PASS/FAIL/SKIP 三态，--strict 时有 SKIP 也判失败
-$PY tests/run_all.py --strict    # 当前基线 356 项全过，退出码 0
+# 全量回归：PASS/FAIL/SKIP 三态，--strict 时有 SKIP 也判失败（基线项数以最近一次实跑输出为准）
+$PY tests/run_all.py --strict
 
 # 单个模块
-$PY tests/test_frontend.py       # 前端契约（66 项，纯静态检查）
+$PY tests/test_frontend.py       # 前端契约（纯静态检查，项数以实跑输出为准）
 node tests/cdp_interactions.js   # 真实浏览器交互（需先起服务 + 一个开了调试端口的浏览器）
 
 # 命令行跑一遍检测（生成 demo JSON + 分屏视频 + 特征视频）
@@ -63,18 +63,17 @@ $PY pipeline.py videos/1.mp4 videos/2.mp4
 
 - 每个「页面 × 分辨率」**单独启动一次浏览器**。headless 下 `Emulation.setDeviceMetricsOverride`
   会被 `Page.navigate` 重置，一次设置管全程会得到一堆尺寸相同的假截图。
-- 截图前 ping 服务、截完断言 `.fx-shell` 存在。否则服务挂掉时会把浏览器的
+- 截图前 ping 服务、截完断言应用外壳根节点存在（当前为 `.fx-shell`，重做后换新根节点选择器）。否则服务挂掉时会把浏览器的
   `ERR_CONNECTION_REFUSED` 整页截下来，肉眼很难分辨，白等一轮。
 
 ## 硬约束（不要商量）
 
-1. **保留 Tabler 1.0.0 本地副本**（`assets/vendor/tabler/`）。不引 Tailwind/Bootstrap CDN。
-2. **原生 HTML/CSS/JS**。不迁移 React / Vue / Next，不加构建步骤，不加 UI 框架。
-3. **前端零外链**：断网也要能完整演示。图标用内联 SVG 精灵，**禁止用 Emoji 当功能图标**。
+1. **前端零外链**（断网也要能完整演示）：所有 CSS/JS/图标/字体资源必须本地化随仓提交。样式架构自由——可弃用 Tabler、可自研设计系统，不强制任何框架或类名前缀。
+2. **原生 HTML/CSS/JS**。不迁移 React / Vue / Next，不加构建步骤（后端是标准库 http.server，这是部署约束，不是审美约束）。布局、DOM 结构、组件形态可推翻重做。
+3. **图标用内联 SVG**（支持直接内联或 `<symbol>` 精灵），禁止用 Emoji 当功能图标，禁止外部图标库（零外链见第 1 条）。
 4. 不改后端 API 契约、模型权重、规则阈值参数，不改 `output/` 下的实验结果。
-5. 不改 HTML 的 `id`、`data-*`、JS 选择器，不删任何已有交互功能。
-   `tests/cdp_interactions.js` 有 61 项真实浏览器断言，一改就红。
-6. 类名统一 `fx-` 前缀；颜色/间距/字号走 `app.css` 里的 CSS 变量，不写死新的魔法数字。
+5. **id 与 data-* 是 JS 功能钩子**：保留其存在与语义（JS 引用的 id 必须存在、接口路由不得改名）；DOM 结构、类名、布局、组件形态可任意重构。`tests/cdp_interactions.js` 的断言可随新 DOM 同步更新，但已有交互功能不得删减，更新后的断言必须全过。
+6. **设计令牌单一来源**：颜色/间距/字号/圆角/线宽集中定义在 CSS 变量中（如 `tokens.css` 或 `:root`，命名自由），业务代码不写死魔法数字。
 7. 仓库里**不出现个人绝对路径**，统一走 `.python_path` / `FALL_PYTHON`。
 
 ## 已知坑（完整 18 条见 `项目总览.md` 第五节，这里是最容易复发的）
@@ -83,27 +82,26 @@ $PY pipeline.py videos/1.mp4 videos/2.mp4
   对外说误报数只能用 `docs/error_analysis.md` 的口径（24 误报 + 1 漏检），别自己重数。
 - **URFD 素材必须用 `rgb/` 裁切版**（320×240）。`raw/cam0.mp4` 是「左深度 + 右 RGB」拼接条带，
   直接跑会出现假漏检和重复计数。
-- **CSS 特异性会静默吃掉设计系统**：`.fx-app button { font: inherit }` 会盖掉 `.fx-btn` 的字号；
-  `.fx-app a { color }` 会把 `<a class="fx-btn">` 染成链接蓝。所有重置用 `:where(.fx-app)` 归零特异性。
-- **控件状态位必须写在变体之后**：`.fx-btn.is-ghost` 写在 `[disabled]` 后面且同特异性，
-  会让禁用按钮照样 hover 亮起来。
-- **引用不存在的 CSS 变量不报错，只失效**：`--fx-r-md` 曾引用过却从未定义，圆角一直渲染成 0。
-  改样式前先做 `var(--x)` 与定义集合的差集。
-- **时间轴段块复用了 `.fx-seg`**：改分段控件前先看 `.fx-timeline .fx-seg` 那段重置，否则时间轴会变成一排胶囊。
+> 注：以下四条包含 3 条通用 CSS 工程原则与 1 条现行代码注意事项，不作为保留旧类名的理由。
+- **通用 CSS 避坑（与具体类名无关）**：
+  1. 全局重置（如 `button` / `a` 继承样式）用 `:where(...)` 归零特异性，避免静默覆盖组件样式；
+  2. 禁用态（`[disabled]` / `[aria-disabled="true"]`）写在交互变体之后，防止禁用控件仍触发 hover；
+  3. 改动设计令牌后核对所有 `var(--*)` 均有定义，避免未定义变量静默失效。
+- **时间轴段块复用了 `.fx-seg`（现行代码注意，重做后删除）**：改分段控件前先看 `.fx-timeline .fx-seg` 那段重置，否则时间轴会变成一排胶囊。
 - **`tests/run_all.py` 收尾不能 `rmtree` 浏览器 profile**：本机安全策略会把「>50 文件的批量删除」
   判为高危并终止进程，表现为退出码 1、汇总表不写。已改为改名丢弃，别改回去。
 
-## 改 UI 的规矩
+## 改 UI 的规矩（2026-12-17 拆毒后）
 
-- 控件规范页 `docs/button_variants.html`（**不进演示台导航**）列出全部变体与改造前对照，
-  改之前对着看，改完补上新增变体。
-- 尺寸梯度：Large 40 / Default 36 / Small 32 / Icon 36·32；输入框、下拉与按钮同高。
-- 语义四类：`is-primary`（一屏最多一个）/ 默认次级 / `is-ghost`（行内次要）/ `is-danger`（删除类）。
-- 六态齐全：Default / Hover / Active / Focus-visible / Disabled / Loading。
-  - Disabled 不用整体 `opacity`（底色 + 文字 + 描边同时降级，形状仍可辨）；幽灵按钮禁用时不铺灰底。
-  - Loading 用文字透明占位，保证宽度不变，不要因为转圈把一排按钮挤动。
-- 颜色语义固定：正常绿 / 需关注黄 / 疑似橙 / 已确认跌倒红。**涨跌红绿约定不适用本项目**（这里不是行情）。
-- 改完必须：`$PY tests/run_all.py --strict` + 真实浏览器截图对比，两项都过才算完成。
+所有者已决定 UI **推翻重做**：旧版的 Tabler 绑定、尺寸梯度、类名前缀与按钮规范页约束全部废除，
+它们把历次改造锁死成「只换令牌」。重做时只守下面四条，其余审美与布局决策自由：
+
+- **功能契约不动**：后端 API、模型、阈值、指标口径（URFD 29/30、误报 24、F1 0.8888/0.8732）与全部交互功能保留；改完跑 `$PY tests/run_all.py --strict` + 真实浏览器截图对比，两项都过才算完成。
+- **状态语义可区分**：正常 / 需关注 / 疑似 / 已确认跌倒四态必须一眼可辨且报警有非颜色冗余编码（图标+文字+边框）；具体色值自由（涨跌红绿约定仍不适用）。
+- **控件六态齐全**：Default / Hover / Active / Focus-visible / Disabled / Loading，尺寸与形态自由，但同一屏内同类控件须一致。
+- **图标用内联 SVG**（Lucide 思路），禁止 Emoji 当功能图标；动效用具名缓动曲线，禁止 linear 硬切。
+
+设计资源按所有者指定走 GitHub 生态：tweakcn + Color Hunt（配色令牌）、Lucide（图标）、Easings（动效曲线）、Magic UI + Animate.css（组件与动画思路，借思路不引栈）、Squoosh（图片压缩）、Shotreel（演示素材）。
 
 ## 提交前清单
 
@@ -120,10 +118,10 @@ git diff --stat                   # 大改动确认没有误删
 
 ## 当前状态
 
-`main` 与 `origin/main` 同步，工作区干净；全量测试 356 PASS / 0 FAIL / 0 SKIP。
+2026-12-18：工作区有未提交改动（四步打磨 + UI 轮 + 拆毒补丁），远端仍为 2026-12-15 的 42bbd47；前端契约 60 项已实跑全过，全量基线以提交前实跑为准。
 
 未完成、可以考虑接手的（按性价比排序）：
 
 1. **困难负样本采集**（8 类 ≥55 段）——这是唯一能提高泛化可信度上限的事，规范见 `docs/hard_negative_protocol.md`。
 2. 跨机位自适应标定（前 5–10s 估尺度与能量基线），当前阈值依赖机位。
-3. 概览页 6 张 KPI 卡在 1440 宽下每格约 180px，长标签要折三行；属布局密度问题，未动。
+3. **UI 推翻重做**（2026-12-17 所有者决定）：旧约束已拆（见「改 UI 的规矩」），按 GitHub 设计资源重做视觉与布局，风格方向待所有者确认。

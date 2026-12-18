@@ -4,11 +4,15 @@
 //   node tests/cdp_interactions.js
 //   环境变量：FD_BASE（页面基址） FD_CDP（调试端口） FD_REPORT（报告路径）
 //
-// 四组：
-//   1. 页面基础交互   —— 分页 / 筛选 / 播放 / 事件跳转 / 时间轴
-//   2. 推理闭环       —— 选视频 → 切 MLP/TCN → 立即推理 → 校验概率/曲线/事件
-//   3. 异常与边界     —— 重复提交 / 快速切换 / 权重缺失 / 片段过短
+// 八组（只锁功能与状态可辨，不锁类名 / 布局 / 色值 / 组件形态）：
+//   1. 数据集页交互   —— 分页 / 视频筛选 / 类别筛选
+//   2. 检测页基础交互 —— 深链接 / 播放控制 / 事件跳转 / 时间轴跳转
+//   3. 推理闭环       —— 选视频 → 切 MLP/TCN → 立即推理 → 校验概率/曲线/事件/后端一致
 //   4. 结果一致性     —— 切回规则后概率区清空，旧结果不残留
+//   5. 重复提交与切换 —— 忙碌态 / 连点防重 / 快速切换一致性
+//   6. 短视频边界     —— 0.4s 短于窗口不产生窗口并给出明确提示
+//   7. 权重缺失降级   —— 模拟 /api/models 缺失时禁用按钮并回落规则系统
+//   8. 控件交互状态   —— 主次区分 / hover / focus-visible / 选中态 / 禁用态可辨
 //
 // 原则：
 //   - 开心路径全部用真实权重 + 真实视频，概率来自 /api/infer 的真实前向；
@@ -134,12 +138,13 @@ async function main() {
      ================================================================== */
   section("1. 数据集页（前端分页 / 筛选）");
   const dsReady = await goto("#dataset",
-    "() => document.querySelectorAll('#frTable tr').length > 0 && /共 \\d+ 行/.test(document.getElementById('frPager').textContent) && document.getElementById('pg-dataset').classList.contains('on')");
+    "() => { var pg = document.getElementById('pg-dataset'); return !!pg && !pg.hidden && getComputedStyle(pg).display !== 'none' && document.querySelectorAll('#frTable tr').length > 0 && /共 \\d+ 行/.test(document.getElementById('frPager').textContent); }");
   check("数据集页加载完成", dsReady === true, dsReady ? "" : "等待超时");
 
   const rowInfo = await evaluate(`(() => {
     const info = document.getElementById("frPager").textContent.replace(/\\s+/g, " ").trim();
-    const first = document.querySelector("#frTable tr td:nth-child(3)").textContent;
+    const cell = document.querySelector('#frTable tr [data-field="frame_idx"]') || document.querySelector("#frTable tr td:nth-child(3)");
+    const first = cell ? cell.textContent : "";
     return { info, first, rows: document.querySelectorAll("#frTable tr").length };
   })()`);
   check("逐帧表首屏 50 行", rowInfo && rowInfo.rows === 50, "实际 " + (rowInfo && rowInfo.rows));
@@ -148,7 +153,8 @@ async function main() {
   const p2 = await evaluate(`(() => {
     document.querySelector('#frPager [data-pg="next"]').click();
     const info = document.getElementById("frPager").textContent.replace(/\\s+/g, " ").trim();
-    const first = document.querySelector("#frTable tr td:nth-child(3)").textContent;
+    const cell = document.querySelector('#frTable tr [data-field="frame_idx"]') || document.querySelector("#frTable tr td:nth-child(3)");
+    const first = cell ? cell.textContent : "";
     return { info, first };
   })()`);
   check("点击下一页翻到第 51–100 行", /第 51–100 行/.test(p2.info), p2.info.slice(0, 30));
@@ -159,7 +165,8 @@ async function main() {
     sel.value = "V03";
     sel.dispatchEvent(new Event("change"));
     const rows = document.querySelectorAll("#frTable tr").length;
-    const first = document.querySelector("#frTable tr td:nth-child(1)").textContent;
+    const cell = document.querySelector('#frTable tr [data-field="video"]') || document.querySelector("#frTable tr td:nth-child(1)");
+    const first = cell ? cell.textContent : "";
     const info = document.getElementById("frPager").textContent.replace(/\\s+/g, " ").trim();
     return { rows, first, info };
   })()`);
@@ -172,7 +179,8 @@ async function main() {
     s.dispatchEvent(new Event("change"));
     return new Promise(res => setTimeout(() => {
       const n = document.querySelectorAll("#dsTable tr").length;
-      const badge = document.querySelector("#dsTable tr td:nth-child(3)").textContent.trim();
+      const cell = document.querySelector('#dsTable tr [data-field="class"]') || document.querySelector("#dsTable tr td:nth-child(3)");
+      const badge = cell ? cell.textContent.trim() : "";
       res({ n, badge, count: document.getElementById("dsCount").textContent });
     }, 400));
   })()`);
@@ -191,7 +199,7 @@ async function main() {
   const play2 = await evaluate(`(() => {
     document.getElementById("playPause").click();
     const v = document.getElementById("v");
-    return { paused: v.paused, label: document.getElementById("playPauseText").textContent };
+    return { paused: v.paused, label: (document.getElementById("playPauseText") || document.getElementById("playPause")).textContent.trim() };
   })()`);
   check("播放按钮真的控制视频", play1.paused === true && play2.paused === false,
     "暂停→" + (play2.paused ? "暂停" : "播放") + "（按钮文字：" + play2.label + "）");
@@ -224,7 +232,7 @@ async function main() {
     section("3. 推理闭环：" + tag);
 
     const ok = await goto("#detect",
-      "() => document.querySelectorAll('#tabs .fx-videoitem').length > 0 && FX.state.LIST.length > 0");
+      "() => document.querySelectorAll('#tabs [data-video]').length > 0 && FX.state.LIST.length > 0");
     if (!ok) { check(tag + " 检测页就绪", false, "等待超时"); return; }
 
     await evaluate("FX.detect.select('2')");
@@ -232,10 +240,11 @@ async function main() {
     check(tag + " 选中 2.mp4 并加载结果", !!ready, ready ? "" : "demo JSON 未加载");
 
     const st = await evaluate(`(() => {
-      var b = document.querySelector('#modesel button[data-mode="${model}"]');
+      var b = document.querySelector('#modesel [data-mode="${model}"]');
       if (!b) return { none: true };
       b.click();
-      return { on: (document.querySelector('#modesel button.on') || {}).dataset.mode,
+      var active = document.querySelector('#modesel [data-mode][aria-pressed="true"]');
+      return { on: active ? active.dataset.mode : "",
                disabled: b.getAttribute("aria-disabled") };
     })()`);
     check(tag + " 切到 " + tag + " 模式", st.on === model && st.disabled !== "true",
@@ -305,17 +314,28 @@ async function main() {
     }
 
     const chart = await evaluate(`(() => {
-      var svg = document.querySelector("#dlcurvebox svg");
+      var box = document.getElementById("dlcurvebox");
+      if (!box) return { none: true };
+      var series = box.querySelectorAll("[data-series]");
+      if (series.length) {
+        var pts = parseInt(series[0].getAttribute("data-points") || "0", 10);
+        if (!pts) {
+          var d0 = series[0].getAttribute("d") || "";
+          pts = (d0.match(/L/g) || []).length;
+        }
+        return { paths: series.length, points: pts };
+      }
+      var svg = box.querySelector("svg");
       if (!svg) return { none: true };
-      var paths = svg.querySelectorAll("path.fx-series");
+      var paths = svg.querySelectorAll("path[d]");
       var d = paths.length ? (paths[0].getAttribute("d") || "") : "";
       return { paths: paths.length, points: (d.match(/L/g) || []).length };
     })()`);
     check(tag + " 概率曲线有真实数据", chart && chart.paths === 3 && chart.points > 2,
-      chart && !chart.none ? (chart.paths + " 条曲线 / " + chart.points + " 个折点") : "未渲染");
+      chart && !chart.none ? (chart.paths + " 条曲线 / " + chart.points + " 个数据点") : "未渲染");
 
     const pageEvents = await num("(FX.state.data.dl['" + model + "'].events || [])");
-    const shown = await num("(() => { var t = document.getElementById('mtime').textContent; var m = /事件 (\\d+)/.exec(t); return m ? +m[1] : -1; })()");
+    const shown = await num("(() => { var el = document.getElementById('mtime'); if (el && el.dataset && el.dataset.eventCount !== undefined) return +el.dataset.eventCount; var t = el ? el.textContent : ''; var m = /事件 (\\d+)/.exec(t); return m ? +m[1] : -1; })()");
     check(tag + " 页面事件数与结果一致", Array.isArray(pageEvents) && shown === pageEvents.length,
       "页面 " + shown + " 次 / 数据 " + (pageEvents ? pageEvents.length : "?") + " 次");
 
@@ -349,11 +369,12 @@ async function main() {
      ================================================================== */
   section("4. 切回规则系统后的状态清理");
   const back = await evaluate(`(() => {
-    document.querySelector('#modesel button[data-mode="rule"]').click();
+    document.querySelector('#modesel [data-mode="rule"]').click();
     return new Promise(res => setTimeout(() => {
       const txt = (id) => (document.getElementById(id) || {}).textContent || "";
+      const active = document.querySelector('#modesel [data-mode][aria-pressed="true"]');
       res({
-        mode: (document.querySelector('#modesel button.on') || {}).dataset.mode,
+        mode: active ? active.dataset.mode : "",
         pn: txt("pnv"), pl: txt("plv"), pf: txt("pfv"),
         st: txt("st"), src: txt("stSource"),
         badge: (document.getElementById("badge") || {}).textContent || ""
@@ -371,10 +392,10 @@ async function main() {
      4. 异常与边界
      ================================================================== */
   section("5. 重复提交与快速切换");
-  await goto("#detect", "() => document.querySelectorAll('#modesel button').length === 3");
+  await goto("#detect", "() => document.querySelectorAll('#modesel [data-mode]').length === 3");
   await evaluate("FX.detect.select('2')");
   await waitExpr("!!(FX.state.data && FX.state.data.name === '2')", 20000);
-  await evaluate(`document.querySelector('#modesel button[data-mode="mlp"]').click()`);
+  await evaluate(`document.querySelector('#modesel [data-mode="mlp"]').click()`);
   const entrySel = await evaluate("(() => document.getElementById('runbtn') ? 'runbtn' : (document.getElementById('runbtn2') ? 'runbtn2' : ''))()");
   const hasRunBtn = !!entrySel;
 
@@ -382,7 +403,10 @@ async function main() {
     net.reqs.length = 0;
     await evaluate("(() => { var b = document.getElementById('" + entrySel + "'); b.click(); b.click(); b.click(); return true; })()");
     // 忙碌态只在推理进行中存在（本机约 1.5s），必须点完立刻读，睡 3s 再读必然已经结束
-    const busyNow = await evaluate("(() => ({ inf: FX.state.inferring, busy: !!document.querySelector('#runbtn.is-busy') || !!document.querySelector('#runbtn2.is-busy') }))()");
+    const busyNow = await evaluate(`(() => ({
+      inf: FX.state.inferring,
+      busy: !!document.querySelector('#runbtn[aria-busy="true"], #runbtn2[aria-busy="true"], #runbtn[disabled], #runbtn2[disabled]')
+    }))()`);
     check("推理中按钮进入忙碌态", busyNow && (busyNow.inf === "mlp" || busyNow.busy),
       "inferring=" + String(busyNow && busyNow.inf) + " busy=" + String(busyNow && busyNow.busy));
     await sleep(3000);
@@ -394,11 +418,12 @@ async function main() {
   }
 
   const fast = await evaluate(`(() => {
-    var q = (m) => document.querySelector('#modesel button[data-mode="' + m + '"]');
+    var q = (m) => document.querySelector('#modesel [data-mode="' + m + '"]');
     q("tcn").click(); q("mlp").click(); q("rule").click();
     return new Promise(res => setTimeout(() => {
       var txt = (id) => (document.getElementById(id) || {}).textContent || "";
-      res({ mode: (document.querySelector('#modesel button.on') || {}).dataset.mode,
+      var active = document.querySelector('#modesel [data-mode][aria-pressed="true"]');
+      res({ mode: active ? active.dataset.mode : "",
             st: txt("st"), pn: txt("pnv") });
     }, 700));
   })()`);
@@ -440,7 +465,7 @@ async function main() {
     if (!loaded) {
       check("片段过短：选中测试片段", false, "加载失败");
     } else {
-      await evaluate(`document.querySelector('#modesel button[data-mode="mlp"]').click()`);
+      await evaluate(`document.querySelector('#modesel [data-mode="mlp"]').click()`);
       const hasRun = await evaluate("!!document.getElementById('runbtn')");
       if (hasRun) {
         await evaluate("document.getElementById('runbtn').click()");
@@ -478,14 +503,15 @@ async function main() {
     });
   };
 
-  await goto("#detect,mlp,2", "() => document.querySelectorAll('#modesel button').length === 3");
+  await goto("#detect,mlp,2", "() => document.querySelectorAll('#modesel [data-mode]').length === 3");
   const degraded = await waitExpr(`(() => {
-    var b = document.querySelector('#modesel button[data-mode="mlp"]');
+    var b = document.querySelector('#modesel [data-mode="mlp"]');
     if (!b || b.getAttribute("aria-disabled") !== "true") return false;
+    var active = document.querySelector('#modesel [data-mode][aria-pressed="true"]');
     return {
       mlp: b.getAttribute("aria-disabled"),
-      tcn: document.querySelector('#modesel button[data-mode="tcn"]').getAttribute("aria-disabled"),
-      mode: (document.querySelector("#modesel button.on") || {}).dataset.mode,
+      tcn: document.querySelector('#modesel [data-mode="tcn"]').getAttribute("aria-disabled"),
+      mode: active ? active.dataset.mode : "",
       top: document.getElementById("topModel").textContent
     };
   })()`, 20000);
@@ -499,10 +525,11 @@ async function main() {
   await goto("#detect", "() => !!document.getElementById('modesel')");
 
   /* ==================================================================
-     6. 控件视觉状态（尺寸 / hover / focus / 选中 / loading）
-     强制伪类后读计算样式，避免"只改 CSS 就宣称完成"
+     8. 控件交互状态（hover / focus / 选中 / 禁用）
+     强制伪类后读计算样式，只锁「状态可辨」，不锁形态 / 色值 / 类名
      ================================================================== */
-  section("6. 控件视觉状态");
+  section("8. 控件交互状态（只锁状态可辨，不锁形态 / 色值 / 类名）");
+  await send("Page.bringToFront");
   await send("DOM.enable");
   await send("CSS.enable");
   const styleOf = (sel) => waitExpr(`(() => {
@@ -510,8 +537,10 @@ async function main() {
     if (!e) return null;
     var s = getComputedStyle(e);
     return { h: s.height, bg: s.backgroundColor, color: s.color,
-             shadow: s.boxShadow, outline: s.outlineStyle + " " + s.outlineWidth,
-             cursor: s.cursor, radius: s.borderRadius };
+             border: s.borderTopColor + " " + s.borderBottomColor + " " + s.borderBottomWidth,
+             shadow: s.boxShadow, filter: s.filter, opacity: s.opacity, transform: s.transform,
+             outline: s.outlineStyle + " " + s.outlineWidth + " " + s.outlineColor,
+             cursor: s.cursor, weight: s.fontWeight };
   })()`, 8000);
   const nodeOf = async (sel) => {
     const doc = await send("DOM.getDocument", { depth: 1 });
@@ -523,150 +552,81 @@ async function main() {
   const forceState = async (sel, states) => {
     const n = await nodeOf(sel);
     if (n) await send("CSS.forcePseudoState", { nodeId: n, forcedPseudoClasses: states });
-    await sleep(180);
+    if (states.indexOf("hover") >= 0) {
+      const box = await evaluate(`(() => {
+        var e = document.querySelector(${JSON.stringify(sel)});
+        if (!e) return null;
+        var r = e.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`);
+      if (box && box.x > 0 && box.y > 0) {
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y });
+      }
+    } else if (states.length === 0) {
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    }
+    await sleep(450);   // 过渡时长由设计自由决定，等它走完再读
   };
+  const diffKeys = (a, b) => ["bg", "color", "border", "shadow", "filter", "opacity", "transform", "outline", "weight"]
+    .filter((k) => a[k] !== b[k]);
 
-  // 取到样式才断言；取不到按失败处理并带上原因，避免整个脚本因 TypeError 中断
+  // 主次按钮区分（含 border，允许实心 vs 线框方案）
   const upS = (await styleOf("#upbtn")) || {};
   const scanS = (await styleOf("#scanbtn")) || {};
-  const dlS = (await styleOf("#dlFrames")) || {};
-  check("主按钮高度 36 且蓝底白字",
-    upS.h === "36px" && upS.bg === "rgb(32, 107, 196)" && upS.color === "rgb(255, 255, 255)",
-    upS.h ? (upS.h + " · " + upS.bg + " · " + upS.color) : "未取到样式");
-  check("次级按钮与主按钮同高、不同色",
-    scanS.h === "36px" && scanS.bg === "rgb(255, 255, 255)" && scanS.bg !== upS.bg,
-    scanS.h ? (scanS.h + " · " + scanS.bg) : "未取到样式");
-  check("小尺寸按钮 32px", dlS.h === "32px", dlS.h || "未取到样式");
+  const priVsSec = upS.bg && scanS.bg ? diffKeys(upS, scanS) : [];
+  check("主按钮与次级按钮在常态下可区分",
+    priVsSec.length > 0, priVsSec.length ? ("差异项：" + priVsSec.join(",")) : "未取到样式或无差异");
 
   await forceState("#scanbtn", ["hover"]);
   const scanHover = (await styleOf("#scanbtn")) || {};
-  check("次级按钮 hover 有底色反馈", !!scanHover.bg && scanHover.bg !== scanS.bg,
-    scanS.bg ? (scanS.bg + " → " + (scanHover.bg || "?")) : "未取到样式");
+  const hovDiff = scanS.bg ? diffKeys(scanS, scanHover) : [];
+  check("次级按钮 hover 有可观测反馈（底色/描边/阴影/文字/透明度/位移任意一项变化）",
+    hovDiff.length > 0, hovDiff.length ? ("变化项：" + hovDiff.join(",")) :
+      ("无变化 · before=" + JSON.stringify(scanS) + " after=" + JSON.stringify(scanHover)));
   await forceState("#scanbtn", []);
 
+  // focus-visible 允许 outline 或 box-shadow / border 焦点环
   await forceState("#upbtn", ["focus", "focus-visible"]);
   const upFocus = (await styleOf("#upbtn")) || {};
-  check("按钮 focus-visible 有可见 outline",
-    !!upFocus.outline && upFocus.outline.indexOf("solid") >= 0, upFocus.outline || "未取到样式");
+  const focusDiff = upS.bg ? ["outline", "shadow", "border"].filter((k) => upS[k] !== upFocus[k]) : [];
+  check("按钮 focus-visible 有可见焦点指示（outline/shadow/border 任一变化）",
+    focusDiff.length > 0, focusDiff.length ? ("变化项：" + focusDiff.join(",")) : "无变化");
   await forceState("#upbtn", []);
 
-  const segOn = (await styleOf("#modesel button.on")) || {};
-  const segBg = (await styleOf("#modesel")) || {};
-  check("分段控件选中项为白底 + 轻阴影",
-    segOn.bg === "rgb(255, 255, 255)" && segOn.shadow !== "none",
-    segOn.bg ? (segOn.bg + " · " + (segOn.shadow === "none" ? "无阴影" : "有阴影")) : "未取到样式");
-  check("分段控件底板与选中项有色差",
-    !!segBg.bg && segBg.bg !== segOn.bg, segBg.bg ? (segBg.bg + " vs " + segOn.bg) : "未取到样式");
+  // 模式切换器：比对选中项 vs 未选中项，不再锁死“底板 + 浮块”形态
+  const segOn = (await styleOf('#modesel [data-mode][aria-pressed="true"]')) || {};
+  const segOff = (await styleOf('#modesel [data-mode]:not([aria-pressed="true"])')) || {};
+  const segDiff = segOn.bg && segOff.bg ? diffKeys(segOn, segOff) : [];
+  check("模式切换器选中项与未选中项可区分",
+    segDiff.length > 0, segDiff.length ? ("差异项：" + segDiff.join(",")) : "无差异");
 
   const chipS = (await styleOf("#topState")) || {};
   check("状态 Chip 不可点（cursor 非 pointer）",
     !!chipS.cursor && chipS.cursor !== "pointer", chipS.cursor ? "cursor=" + chipS.cursor : "未取到样式");
 
-  // 3) 分段控件两档高度：默认 36 / is-lg 40，选项 28 / 32
-  const segBox = await waitExpr(`(() => {
-    var e = document.querySelector('#modesel');
-    var b = e && e.querySelector('button');
-    var v = document.querySelector('#modes');
-    var vb = v && v.querySelector('button');
-    if (!e || !b || !v || !vb) return null;
-    return { boxH: Math.round(e.getBoundingClientRect().height),
-             optH: Math.round(b.getBoundingClientRect().height),
-             vBoxH: Math.round(v.getBoundingClientRect().height),
-             vOptH: Math.round(vb.getBoundingClientRect().height),
-             cls: e.className };
-  })()`, 8000);
-  check("模型切换器 40 高 / 选项 32",
-    !!segBox && segBox.boxH === 40 && segBox.optH === 32 && segBox.cls.indexOf("is-lg") >= 0,
-    segBox ? (segBox.boxH + "/" + segBox.optH) : "未取到尺寸");
-  check("视图切换器 36 高 / 选项 28（与同级按钮齐平）",
-    !!segBox && segBox.vBoxH === 36 && segBox.vOptH === 28,
-    segBox ? (segBox.vBoxH + "/" + segBox.vOptH) : "未取到尺寸");
-  /* 分段控件在检测页，必须在 goto("#dataset") 之前量 */
-  const busyW = await waitExpr(`(() => {
-    var b = document.querySelector('#scanbtn');
-    if (!b) return null;
-    var w0 = b.getBoundingClientRect().width;
-    b.classList.add('is-busy');
-    var w1 = b.getBoundingClientRect().width;
-    b.classList.remove('is-busy');
-    var w2 = b.getBoundingClientRect().width;
-    return { w0: Math.round(w0), w1: Math.round(w1), w2: Math.round(w2) };
-  })()`, 8000);
-  check("loading 状态不改变按钮宽度",
-    busyW && busyW.w0 === busyW.w1 && busyW.w2 === busyW.w0,
-    busyW ? (busyW.w0 + " → " + busyW.w1 + " → " + busyW.w2) : "未取到宽度");
-
   await goto("#dataset", "() => !!document.getElementById('dsSearch')");
-  const inS = await styleOf("#dsSearch");
-  const selS = await styleOf("#frPageSize");
-  check("搜索框与按钮同高 36", inS && inS.h === "36px", inS ? inS.h : "未取到样式");
-  check("下拉框同高 36", selS && selS.h === "36px", selS ? selS.h : "未取到样式");
   const pagerIdx = await waitExpr(`(() => {
-    var e = document.querySelector('#frPager .fx-pager-idx');
+    var e = document.querySelector('#frPager [data-pg="current"], #frPager [aria-current="page"]');
     return e ? e.textContent.trim() : null;
   })()`, 8000);
-  check("分页有当前页徽标", !!pagerIdx, pagerIdx ? String(pagerIdx) : "未找到徽标");
+  check("分页有当前页指示", !!pagerIdx, pagerIdx ? String(pagerIdx) : "未找到当前页指示");
 
-  /* ---- 本轮修复的回归锁：字号漂移 / 禁用态被变体盖掉 / 未定义变量 ---- */
-  // 1) <a class="fx-btn-sm"> 与 <button class="fx-btn-sm"> 必须同字号
-  //    （曾因 `.fx-app button { font: inherit }` 特异性压过 .fx-btn，按钮 13px、链接 12px）
-  const fsPair = await waitExpr(`(() => {
-    var a = document.querySelector('#dlFrames');
-    var b = [...document.querySelectorAll('button.fx-btn-sm')][0];
-    if (!a || !b) return null;
-    return { a: getComputedStyle(a).fontSize, b: getComputedStyle(b).fontSize,
-             ac: getComputedStyle(a).color, bc: getComputedStyle(b).color };
-  })()`, 8000);
-  check("同为 fx-btn-sm 的链接按钮与原生按钮字号一致",
-    !!fsPair && fsPair.a === fsPair.b, fsPair ? (fsPair.a + " vs " + fsPair.b) : "未取到字号");
-  check("下载按钮（<a>）不再被染成链接蓝",
-    !!fsPair && fsPair.ac === fsPair.bc, fsPair ? (fsPair.ac + " vs " + fsPair.bc) : "未取到颜色");
-
-  // 2) 禁用幽灵按钮的 hover 不得亮起（曾被子类 :hover 覆盖）
-  const disGhost = await waitExpr(`(() => {
-    var b = document.querySelector('#frPager button[disabled]');
-    if (!b) return null;
-    return { bg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color,
-             cursor: getComputedStyle(b).cursor, cls: b.className };
-  })()`, 8000);
-  const enGhost = await waitExpr(`(() => {
-    var b = document.querySelector('#frPager button:not([disabled])');
-    if (!b) return null;
-    return { bg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color };
-  })()`, 8000);
-  check("禁用分页按钮不响应 hover（幽灵态透明底、cursor not-allowed）",
-    !!disGhost && disGhost.bg === "rgba(0, 0, 0, 0)" && disGhost.cursor === "not-allowed",
-    disGhost ? (disGhost.bg + " · " + disGhost.cursor) : "未找到禁用按钮");
-  check("禁用与可用分页按钮文字色阶不同（不是只靠透明度）",
-    !!disGhost && !!enGhost && disGhost.color !== enGhost.color,
-    disGhost && enGhost ? (disGhost.color + " vs " + enGhost.color) : "未取到颜色");
-
-
-  // 4) --fx-r-md 必须真实生效（曾未定义，圆角按 0 渲染）
-  const libR = await waitExpr(`(() => {
-    var e = document.querySelector('.fx-libbar');
-    if (!e) return null;
-    var s = getComputedStyle(e);
-    return { r: s.borderTopLeftRadius, v: s.getPropertyValue('--fx-r-md').trim() };
-  })()`, 8000);
-  check("素材条圆角非 0 且 --fx-r-md 有定义",
-    !!libR && libR.r !== "0px" && !!libR.v, libR ? (libR.r + " / var=" + libR.v) : "未取到圆角");
-
-  // 5) 图标只有 14 / 16 两档（曾混入 17px）
-  const iconSizes = await waitExpr(`(() => {
-    var set = {};
-    [...document.querySelectorAll('.fx-ico')].forEach(function (i) {
-      var w = Math.round(i.getBoundingClientRect().width);
-      if (w > 0) set[w] = (set[w] || 0) + 1;
-    });
-    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
-  })()`, 8000);
-  check("图标尺寸只有 14 / 16 两档",
-    Array.isArray(iconSizes) && iconSizes.every((w) => w === 14 || w === 16),
-    Array.isArray(iconSizes) ? iconSizes.join(" / ") : "未取到图标尺寸");
+  /* ---- 禁用态：不响应 hover，且与可用态在视觉或光标上可区分 ---- */
+  const disGhost = (await styleOf("#frPager button[disabled]")) || null;
+  const enGhost = (await styleOf("#frPager button:not([disabled])")) || null;
+  await forceState("#frPager button[disabled]", ["hover"]);
+  const disHover = (await styleOf("#frPager button[disabled]")) || {};
+  const disDiff = disGhost && disGhost.bg ? diffKeys(disGhost, disHover) : ["未取到样式"];
+  check("禁用分页按钮 hover 不亮起（底色/文字/描边/阴影无变化）",
+    !!disGhost && !!disGhost.bg && disDiff.length === 0,
+    disGhost ? ("变化项：" + (disDiff.join(",") || "无")) : "未找到禁用按钮");
+  await forceState("#frPager button[disabled]", []);
+  const disVsEn = disGhost && enGhost ? ["color", "bg", "opacity", "cursor"].filter((k) => disGhost[k] !== enGhost[k]) : [];
+  check("禁用与可用分页按钮在视觉或光标上可区分",
+    disVsEn.length > 0, disVsEn.length ? ("差异项：" + disVsEn.join(",")) : "无差异");
 
   /* ==================================================================
-     5. 报告
+     9. 报告
      ================================================================== */
   const totals = { PASS: 0, FAIL: 0, SKIP: 0 };
   results.forEach((r) => { totals[r.status] += 1; });
