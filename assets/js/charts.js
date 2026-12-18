@@ -185,15 +185,19 @@
     });
 
     // 折线（缺失段断开，不插值）
-    var d = "", started = false;
+    var d = "", started = false, pts = 0;
     this.frames.forEach(function (f) {
       var v = f[self.cfg.key];
       if (v === null || v === undefined || !isFinite(v)) { started = false; return; }
       var px = xs(f.t), py = ys(v);
       d += (started ? " L" : " M") + px.toFixed(1) + " " + py.toFixed(1);
       started = true;
+      pts += 1;
     });
-    if (d) g.appendChild(el("path", { d: d.trim(), "class": "fx-series", stroke: "#206bc4" }));
+    if (d) g.appendChild(el("path", {
+      d: d.trim(), "class": "fx-series", stroke: "var(--fx-brand)",
+      "data-series": self.cfg.key || "metric", "data-points": String(pts)
+    }));
 
     // 游标
     this.cursor = el("line", { x1: pad.l, y1: pad.t, x2: pad.l, y2: pad.t + ih, "class": "fx-cursor" });
@@ -300,7 +304,7 @@
       g.appendChild(el("rect", {
         x: xs(e.t_start), y: pad.t,
         width: Math.max(1.5, xs(e.t_end) - xs(e.t_start)), height: ih,
-        fill: "rgba(214,57,57,.10)"
+        fill: "var(--fx-fall-soft)"
       }));
       g.appendChild(el("line", {
         x1: xs(e.t_start), y1: pad.t, x2: xs(e.t_start), y2: pad.t + ih,
@@ -315,16 +319,19 @@
     g.appendChild(txt(pad.l + iw - 2, ys(dl.thr) - 3, "报警阈值 p≥" + dl.thr, "fx-axis-text", "end"));
 
     var series = [
-      { idx: 0, color: "#12a3a3", name: "正常活动" },
-      { idx: 1, color: "#d63939", name: "跌倒" },
-      { idx: 2, color: "#d9a017", name: "主动躺下" }
+      { idx: 0, color: "var(--fx-ok)", name: "正常活动" },
+      { idx: 1, color: "var(--fx-fall)", name: "跌倒" },
+      { idx: 2, color: "var(--fx-warn)", name: "主动躺下" }
     ];
     series.forEach(function (s) {
       var d = "";
       dl.probs.forEach(function (p, k) {
         d += (k ? " L" : "M") + xs(dl.times[k]).toFixed(1) + " " + ys(p[s.idx]).toFixed(1);
       });
-      g.appendChild(el("path", { d: d, "class": "fx-series", stroke: s.color, "stroke-width": 1.6 }));
+      g.appendChild(el("path", {
+        d: d, "class": "fx-series", stroke: s.color, "stroke-width": 1.6,
+        "data-series": String(s.idx), "data-points": String(dl.probs.length)
+      }));
     });
 
     this.cursor = el("line", { x1: pad.l, y1: pad.t, x2: pad.l, y2: pad.t + ih, "class": "fx-cursor" });
@@ -338,8 +345,8 @@
     var items = series.map(function (s) {
       return '<span><i style="background:' + s.color + '"></i>' + s.name + "</span>";
     });
-    items.push('<span><i style="background:#d9a017"></i>阈值虚线</span>');
-    items.push('<span><i style="background:rgba(214,57,57,.25)"></i>报警区间</span>');
+    items.push('<span><i style="background:var(--fx-warn)"></i>阈值虚线</span>');
+    items.push('<span><i style="background:var(--fx-fall-line)"></i>报警区间</span>');
     legend.innerHTML = items.join("");
     this.host.appendChild(legend);
     return true;

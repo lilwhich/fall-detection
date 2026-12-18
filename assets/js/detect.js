@@ -12,11 +12,11 @@
   // 动作分段配色分两套：SEG_COLOR 给右侧浅色状态卡的大字结论，
   // SEG_COLOR_DARK 给深色时间轴上的段块。同一语义、两种底色，不能混用。
   var SEG_COLOR = {
-    "站立/行走": "#2f9e6b",
-    "静止": "#7b8ea3",
-    "倾斜": "#d9a017",
-    "下坠": "#e8842c",
-    "倒地": "#d63939"
+    "站立/行走": "var(--fx-ok)",
+    "静止": "var(--fx-idle)",
+    "倾斜": "var(--fx-warn)",
+    "下坠": "var(--fx-suspect)",
+    "倒地": "var(--fx-fall)"
   };
   var SEG_COLOR_DARK = {
     "站立/行走": "var(--fx-mon-ok)",
@@ -89,6 +89,7 @@
       var b = document.createElement("button");
       b.className = "fx-videoitem" + (f.id === S.cur ? " on" : "");
       b.dataset.id = f.id;
+      b.dataset.video = f.id;
       // 检出次数分两档：过门控的「确认」与仅形态段推断的「待核」。
       // 二者都算进 fall_count，但含义不同，混在一起看会被误读成误报数。
       var total = f.fall_count || 0;
@@ -828,6 +829,7 @@
         '<div style="margin-top:8px"><button class="fx-btn is-primary fx-btn-sm" id="runbtn">' +
         '<svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg>立即推理</button></div>';
       mt.textContent = "";
+      mt.removeAttribute("data-event-count");
       var btn = FX.$("runbtn");
       if (btn) btn.addEventListener("click", function () { runInfer(S.MODE); });
       updateProbs(elVideo ? elVideo.currentTime || 0 : 0);
@@ -839,6 +841,7 @@
         "</span><div style=\"margin-top:8px\"><button class=\"fx-btn fx-btn-sm\" id=\"runbtn\">" +
         '<svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>重试</button></div>';
       mt.textContent = "";
+      mt.removeAttribute("data-event-count");
       var rb = FX.$("runbtn");
       if (rb) rb.addEventListener("click", function () { runInfer(S.MODE); });
       updateProbs(elVideo ? elVideo.currentTime || 0 : 0);
@@ -860,8 +863,10 @@
       '<svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>重新推理</button></div>';
     var rb2 = FX.$("runbtn2");
     if (rb2) rb2.addEventListener("click", function () { runInfer(S.MODE); });
+    var evCnt = (r.events || []).length;
     mt.textContent = "单窗 " + r.ms_per_window + " ms · 特征 " + r.feature_dim + " 维 · 事件 " +
-      (r.events || []).length + " 次";
+      evCnt + " 次";
+    mt.setAttribute("data-event-count", String(evCnt));
     if (r.warn_pose) warn.innerHTML = '<div class="fx-alert is-warn" style="margin:10px 0 0">' +
       '<svg class="fx-ico fx-ico-sm"><use href="#i-alert"/></svg>' + FX.esc(r.warn_pose) + "</div>";
     else if (r.warn) warn.innerHTML = '<div class="fx-alert is-warn" style="margin:10px 0 0">' +
@@ -877,7 +882,11 @@
       m = "rule";
     }
     S.MODE = m;
-    FX.$$("#modesel button").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === m); });
+    FX.$$("#modesel button").forEach(function (b) {
+      var on = b.dataset.mode === m;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     FX.topModel(MODE_LABEL[m]);
     updateModePanel();
     renderVerdict();
@@ -897,8 +906,8 @@
       return;
     }
     S.inferring = m;
-    var btn = FX.$("runbtn");
-    if (btn) { btn.disabled = true; btn.classList.add("is-busy"); }
+    var btn = FX.$("runbtn") || FX.$("runbtn2");
+    if (btn) { btn.disabled = true; btn.classList.add("is-busy"); btn.setAttribute("aria-busy", "true"); }
     try {
       FX.progress.show("提交推理…", 0.05, S.data.name + " · " + MODE_LABEL[m]);
       var j = await FX.post("api/infer", { name: S.data.name, model: m });
@@ -906,7 +915,7 @@
       startPoll();
     } catch (e) {
       S.inferring = null;
-      if (btn) { btn.disabled = false; btn.classList.remove("is-busy"); }
+      if (btn) { btn.disabled = false; btn.classList.remove("is-busy"); btn.removeAttribute("aria-busy"); }
       FX.progress.show("推理失败", 1, e.message);
       FX.toast("推理失败：" + e.message, "err", MODE_LABEL[m]);
       setTimeout(function () { FX.progress.hide(); }, 4500);
@@ -1055,7 +1064,32 @@
       if (pick) pick.addEventListener("click", function (e) { e.stopPropagation(); });
       document.addEventListener("click", closeLib);
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeLib();
+        if (e.key === "Escape") { closeLib(); return; }
+        var pg = FX.$("pg-detect");
+        if (!pg || !pg.classList.contains("active")) return;
+        var tag = e.target && e.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
+            tag === "BUTTON" || tag === "A" || (e.target && e.target.isContentEditable)) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === " ") {
+          if (!elVideo || !elVideo.src) return;
+          e.preventDefault();
+          if (elVideo.paused) elVideo.play().catch(function () {}); else elVideo.pause();
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          if (!elVideo || !elVideo.src) return;
+          e.preventDefault();
+          var fps = (S.data && S.data.fps) ? S.data.fps : 30;
+          var step = e.shiftKey ? (1 / fps) : 0.5;
+          var dur = isFinite(elVideo.duration) ? elVideo.duration : Infinity;
+          var nextT = Math.max(0, Math.min(dur, (elVideo.currentTime || 0) + (e.key === "ArrowRight" ? step : -step)));
+          seek(nextT);
+        } else if (e.key === "[") {
+          e.preventDefault();
+          jumpEvent(-1);
+        } else if (e.key === "]") {
+          e.preventDefault();
+          jumpEvent(1);
+        }
       });
 
       var up = FX.$("upbtn"), file = FX.$("file"), lib = FX.$("libUpload"), scanBtn = FX.$("scanbtn");

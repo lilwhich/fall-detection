@@ -13,6 +13,7 @@ import cv2
 import mediapipe as mp
 from PIL import Image, ImageDraw, ImageFont
 import fall_detect as fd
+import theme_tokens as TT
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUTDIR = os.path.join(BASE, "output")
@@ -42,36 +43,58 @@ def _find_cjk_font():
 
 FONT_PATH = _find_cjk_font()
 try:
-    f_title = ImageFont.truetype(FONT_PATH, 22)
-    f_big = ImageFont.truetype(FONT_PATH, 24)
-    f_body = ImageFont.truetype(FONT_PATH, 17)
-    f_small = ImageFont.truetype(FONT_PATH, 13)
+    f_title = ImageFont.truetype(FONT_PATH, TT.HUD_TITLE_SIZE)
+    f_big = ImageFont.truetype(FONT_PATH, TT.HUD_BIG_SIZE)
+    f_body = ImageFont.truetype(FONT_PATH, TT.HUD_BODY_SIZE)
+    f_small = ImageFont.truetype(FONT_PATH, TT.HUD_FONT_SIZE)
 except (OSError, TypeError):                       # 无 CJK 字体时兜底
     f_title = f_big = f_body = f_small = ImageFont.load_default()
 
 STATE_CN = {"静止": "静止", "站立/行走": "站立", "下坠": "下坠", "倾斜": "倾斜",
-            "倒地": "倒地", "动作爆发": "动作", "无目标": "未锁定"}
+            "倒地": "倒地", "动作爆发": "动作", "无目标": "未检测到人"}
 
-C_SKEL_LINE = (255, 150, 30)
-C_SKEL_DOT = (240, 240, 240)
-C_WEAK_LINE = (128, 130, 138)
-C_WEAK_DOT = (150, 152, 160)
-C_JOINT = (0, 215, 255)
-C_BOX = (0, 255, 255)
-C_ALERT = (60, 60, 235)
-C_PANEL = (14, 16, 22)
+# 所有绘制颜色与量化几何均来自 theme_tokens（与 demo.html :root 同名同值）
+C_SKEL_TORSO = TT.hex_to_bgr("fx-skel-torso")
+C_SKEL_LEFT = TT.hex_to_bgr("fx-skel-left")
+C_SKEL_RIGHT = TT.hex_to_bgr("fx-skel-right")
+C_SKEL_DOT = TT.hex_to_bgr("fx-skel-torso")
+C_WEAK_LINE = TT.hex_to_bgr("fx-skel-weak")
+C_WEAK_DOT = TT.hex_to_bgr("fx-skel-weak")
+C_JOINT = TT.hex_to_bgr("fx-skel-joint")
+C_BOX = TT.hex_to_bgr("fx-skel-box")
+C_ALERT = TT.hex_to_bgr("fx-mon-fall")
+C_ALERT_BORDER = TT.hex_to_bgr("fx-mon-fall-border")
+C_OK_BRIGHT = TT.hex_to_bgr("fx-skel-ok-bright")
+C_PANEL = TT.hex_to_bgr("fx-mon-bar")
+C_PANEL_LINE = TT.hex_to_bgr("fx-mon-line")
+
+RGB_INK = TT.hex_to_rgb("fx-mon-ink")
+RGB_INK_2 = TT.hex_to_rgb("fx-mon-ink-2")
+RGB_INK_3 = TT.hex_to_rgb("fx-mon-ink-3")
+RGB_LINE = TT.hex_to_rgb("fx-mon-line")
+RGB_OUTLINE = TT.hex_to_rgb("fx-skel-outline")
+RGB_ALERT_TXT = TT.hex_to_rgb("fx-skel-alert")
+RGB_WARN_TXT = TT.hex_to_rgb("fx-skel-warn-bright")
+RGB_OK_TXT = TT.hex_to_rgb("fx-skel-ok-bright")
+RGB_FALL_BG = TT.hex_to_rgba("fx-mon-fall", 230)
+RGB_FALL_BORDER = TT.hex_to_rgb("fx-mon-fall-border")
+RGB_WARN_BG = TT.hex_to_rgba("fx-mon-warn", 220)
+RGB_IDLE_BG = TT.hex_to_rgba("fx-mon-idle", 220)
+RGB_OK_BG = TT.hex_to_rgba("fx-mon-ok", 220)
+RGB_BAR_BG = TT.hex_to_rgb("fx-mon-bar")
+RGB_TOP_BG = TT.hex_to_rgba("fx-mon-canvas", 200)
 
 
 def build_header():
-    img = Image.new("RGB", (SIDE_W * 2, BAR_H), (24, 26, 32))
+    img = Image.new("RGB", (SIDE_W * 2, BAR_H), RGB_BAR_BG)
     d = ImageDraw.Draw(img)
-    d.text((SIDE_W // 2, BAR_H // 2), "原始画面", font=f_title, fill=(232, 233, 238), anchor="mm")
+    d.text((SIDE_W // 2, BAR_H // 2), "原始画面", font=f_title, fill=RGB_INK, anchor="mm")
     d.text((SIDE_W + SIDE_W // 2, BAR_H // 2), "骨骼关键点 · 特征提取",
-           font=f_title, fill=(255, 205, 90), anchor="mm")
-    d.line([(SIDE_W, 0), (SIDE_W, BAR_H)], fill=(72, 76, 88), width=1)
+           font=f_title, fill=RGB_WARN_TXT, anchor="mm")
+    d.line([(SIDE_W, 0), (SIDE_W, BAR_H)], fill=RGB_LINE, width=1)
     tw = d.textlength("骨骼关键点 · 特征提取", font=f_title)
     cx = SIDE_W + SIDE_W // 2
-    d.line([(cx - tw / 2, BAR_H - 7), (cx + tw / 2, BAR_H - 7)], fill=(255, 205, 90), width=2)
+    d.line([(cx - tw / 2, BAR_H - 7), (cx + tw / 2, BAR_H - 7)], fill=RGB_WARN_TXT, width=TT.SKEL_LINE_WIDTH)
     return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
 
@@ -91,11 +114,13 @@ def asp_y(v, y0, y1):
     return int(y1 - min(max(v, 0.0), 3.0) / 3.0 * (y1 - y0))
 
 
+# (起点, 终点, 身体部位语义分组: torso / left / right)
 CORE_CONNECTIONS = [
-    (11, 12), (11, 23), (12, 24), (23, 24),
-    (11, 13), (13, 15), (12, 14), (14, 16),
-    (23, 25), (25, 27), (24, 26), (26, 28),
+    (11, 12, "torso"), (11, 23, "torso"), (12, 24, "torso"), (23, 24, "torso"),
+    (11, 13, "left"), (13, 15, "left"), (23, 25, "left"), (25, 27, "left"),
+    (12, 14, "right"), (14, 16, "right"), (24, 26, "right"), (26, 28, "right"),
 ]
+PART_COLORS = {"torso": C_SKEL_TORSO, "left": C_SKEL_LEFT, "right": C_SKEL_RIGHT}
 
 
 def skel_asp(lm):
@@ -130,21 +155,26 @@ def draw_skeleton(right, res, asp_b):
     trusted = True
     if a is not None and asp_b is not None and asp_b > 1.20 and a < 1.00 and (asp_b - a) > 0.40:
         trusted = False                       # 前景说躺倒、骨架说站立 -> 姿态幻觉
-    line_col = C_SKEL_LINE if trusted else C_WEAK_LINE
     dot_col = C_SKEL_DOT if trusted else C_WEAK_DOT
-    for i, j in CORE_CONNECTIONS:
+    sf = TT.scale_factor(SIDE_W, SIDE_H)
+    lw = max(1, int(round((TT.SKEL_LINE_WIDTH if trusted else TT.SKEL_WEAK_LINE_WIDTH) * sf)))
+    pr = max(2, int(round(TT.SKEL_POINT_RADIUS * sf)))
+    jr = max(3, int(round(TT.SKEL_JOINT_RADIUS * sf)))
+    hr = max(6, int(round(TT.SKEL_HIP_RING_RADIUS * sf)))
+    for i, j, part in CORE_CONNECTIONS:
         p1 = (int(lm[i].x * SIDE_W), int(lm[i].y * SIDE_H))
         p2 = (int(lm[j].x * SIDE_W), int(lm[j].y * SIDE_H))
-        cv2.line(right, p1, p2, line_col, 2 if trusted else 1, cv2.LINE_AA)
+        seg_col = PART_COLORS[part] if trusted else C_WEAK_LINE
+        cv2.line(right, p1, p2, seg_col, lw, cv2.LINE_AA)
     for k in range(11, 29):
         cv2.circle(right, (int(lm[k].x * SIDE_W), int(lm[k].y * SIDE_H)),
-                   2, dot_col, -1, cv2.LINE_AA)
+                   pr, dot_col, -1, cv2.LINE_AA)
     if trusted:
         for i in (11, 12, 23, 24):
-            cv2.circle(right, (int(lm[i].x * SIDE_W), int(lm[i].y * SIDE_H)), 6, C_JOINT, -1, cv2.LINE_AA)
+            cv2.circle(right, (int(lm[i].x * SIDE_W), int(lm[i].y * SIDE_H)), jr, C_JOINT, -1, cv2.LINE_AA)
         hx = int((lm[23].x + lm[24].x) / 2 * SIDE_W)
         hy = int((lm[23].y + lm[24].y) / 2 * SIDE_H)
-        cv2.circle(right, (hx, hy), 11, C_JOINT, 2, cv2.LINE_AA)
+        cv2.circle(right, (hx, hy), hr, C_JOINT, lw, cv2.LINE_AA)
     return True, trusted, a
 
 
@@ -165,30 +195,45 @@ def draw_box(right, row_b, s=1.0, ox=0, oy=0):
 def top_panel(right, tf, state_cn, route, weak):
     img = Image.fromarray(cv2.cvtColor(right, cv2.COLOR_BGR2RGB))
     d = ImageDraw.Draw(img, "RGBA")
-    d.rectangle([0, 0, SIDE_W, TOP_H], fill=(12, 14, 20, 178))
-    d.line([(0, TOP_H), (SIDE_W, TOP_H)], fill=(70, 74, 86, 160), width=1)
+    d.rectangle([0, 0, SIDE_W, TOP_H], fill=RGB_TOP_BG)
+    d.line([(0, TOP_H), (SIDE_W, TOP_H)], fill=RGB_LINE, width=1)
 
-    col = (255, 110, 110) if "跌倒" in state_cn else (255, 205, 90)
-    d.text((16, 24), state_cn, font=f_big, fill=col, anchor="lm")
-    d.text((16, 56), "生效路线 " + route, font=f_small, fill=(155, 160, 175), anchor="lm")
+    is_alert = ("跌倒" in state_cn) or ("倒地" in state_cn)
+    is_no_person = ("未检测" in state_cn) or ("无目标" in state_cn)
+    if is_alert:
+        # 报警非颜色冗余编码：警示三角符号 + 高对比文字 + 醒目边框
+        badge_txt = "▲ " + state_cn
+        bw = d.textlength(badge_txt, font=f_body) + 18
+        d.rounded_rectangle([12, 8, 12 + bw, 38], radius=6,
+                            fill=RGB_FALL_BG, outline=RGB_FALL_BORDER, width=2)
+        d.text((21, 23), badge_txt, font=f_body, fill=RGB_INK, anchor="lm")
+    elif is_no_person:
+        d.rounded_rectangle([12, 8, 124, 38], radius=6,
+                            fill=RGB_IDLE_BG, outline=RGB_LINE, width=1)
+        d.text((20, 23), "○ " + state_cn, font=f_body, fill=RGB_INK, anchor="lm")
+    else:
+        col = RGB_WARN_TXT if ("下坠" in state_cn or "倾斜" in state_cn) else RGB_OK_TXT
+        d.text((16, 24), "● " + state_cn, font=f_big, fill=col, anchor="lm")
+    d.text((16, 56), "生效路线 " + route, font=f_small, fill=RGB_INK_3, anchor="lm")
 
     asp = tf.get("asp"); hip = tf.get("hip"); ang = tf.get("ang"); en = tf.get("energy")
     items = [("宽高比", "--" if asp is None else "%.2f" % asp,
-              (255, 110, 110) if (asp or 0) > 1.25 else (150, 240, 190)),
-             ("髋部高", "--" if hip is None else "%.3f" % hip, (215, 225, 240)),
-             ("躯干角", "--" if ang is None else "%.1f°" % ang, (215, 225, 240)),
-             ("帧差能", "--" if en is None else "%.2f" % en, (215, 225, 240))]
+              RGB_ALERT_TXT if (asp or 0) > 1.25 else RGB_OK_TXT),
+             ("髋部高", "--" if hip is None else "%.3f" % hip, RGB_INK_2),
+             ("躯干角", "--" if ang is None else "%.1f°" % ang, RGB_INK_2),
+             ("帧差能", "--" if en is None else "%.2f" % en, RGB_INK_2)]
     x = 150
     for k, v, c in items:
-        d.text((x, 22), k, font=f_small, fill=(150, 156, 170), anchor="lm")
+        d.text((x, 22), k, font=f_small, fill=RGB_INK_3, anchor="lm")
         d.text((x, 48), v, font=f_body, fill=c, anchor="lm")
         x += 108
 
     if weak:
-        tw = d.textlength("姿态不可信", font=f_small)
-        d.rounded_rectangle([SIDE_W - tw - 30, 8, SIDE_W - 10, 8 + 22], radius=4,
-                            fill=(120, 40, 40, 210))
-        d.text((SIDE_W - 20, 19), "姿态不可信", font=f_small, fill=(255, 200, 200), anchor="rm")
+        lbl = "△ 低置信度"
+        tw = d.textlength(lbl, font=f_small)
+        d.rounded_rectangle([SIDE_W - tw - 28, 8, SIDE_W - 10, 8 + 24], radius=4,
+                            fill=RGB_WARN_BG, outline=RGB_WARN_TXT, width=1)
+        d.text((SIDE_W - 19, 20), lbl, font=f_small, fill=RGB_INK, anchor="rm")
     return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
 
@@ -197,12 +242,12 @@ def draw_ruler(right, asp_val):
     ov = right.copy()
     cv2.rectangle(ov, (bx0 - 4, by0 - 26), (bx1 + 4, by1 + 8), C_PANEL, -1)
     right[:] = cv2.addWeighted(ov, 0.80, right, 0.20, 0)
-    cv2.rectangle(right, (bx0, by0), (bx1, by1), (95, 99, 110), 1)
+    cv2.rectangle(right, (bx0, by0), (bx1, by1), C_PANEL_LINE, 1)
     ty = asp_y(1.25, by0, by1)
-    cv2.line(right, (bx0 - 4, ty), (bx1 + 4, ty), C_ALERT, 2)
+    cv2.line(right, (bx0 - 4, ty), (bx1 + 4, ty), C_ALERT, TT.SKEL_LINE_WIDTH)
     if asp_val is not None and asp_val == asp_val:
         cy = asp_y(asp_val, by0, by1)
-        col = C_ALERT if asp_val > 1.25 else (110, 240, 160)
+        col = C_ALERT if asp_val > 1.25 else C_OK_BRIGHT
         cv2.rectangle(right, (bx0 + 1, cy - 4), (bx1 - 1, cy + 4), col, -1)
     return bx0, bx1, ty
 
@@ -215,10 +260,10 @@ def draw_ruler_labels(right, ruler):
 
     def t(y, s, c, dx=0):
         d.text((cx + dx, y), s, font=f_small, fill=c, anchor="mm",
-               stroke_width=2, stroke_fill=(10, 12, 18))
-    t(88, "3.0", (190, 195, 205), -2)
-    t(452, "0", (190, 195, 205), -2)
-    t(ty, "1.25", (255, 122, 122), -22)
+               stroke_width=TT.SKEL_LINE_WIDTH, stroke_fill=RGB_OUTLINE)
+    t(88, "3.0", RGB_INK_2, -2)
+    t(452, "0", RGB_INK_2, -2)
+    t(ty, "1.25", RGB_ALERT_TXT, -22)
     return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
 
@@ -226,10 +271,10 @@ def caption(canvas, left_txt, right_txt):
     """画面底部文字：用 PIL 绘制，支持中文文件名与任意宽高比。"""
     img = Image.fromarray(cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB))
     d = ImageDraw.Draw(img)
-    d.text((12, BAR_H + SIDE_H - 16), left_txt, font=f_body, fill=(240, 240, 245),
-           anchor="lm", stroke_width=2, stroke_fill=(10, 12, 18))
+    d.text((12, BAR_H + SIDE_H - 16), left_txt, font=f_body, fill=RGB_INK,
+           anchor="lm", stroke_width=TT.SKEL_LINE_WIDTH, stroke_fill=RGB_OUTLINE)
     d.text((SIDE_W + SIDE_W - 12, BAR_H + SIDE_H - 16), right_txt, font=f_body,
-           fill=(240, 240, 245), anchor="rm", stroke_width=2, stroke_fill=(10, 12, 18))
+           fill=RGB_INK, anchor="rm", stroke_width=TT.SKEL_LINE_WIDTH, stroke_fill=RGB_OUTLINE)
     return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
 

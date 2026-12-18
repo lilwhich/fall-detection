@@ -94,8 +94,8 @@
     var list = videos.slice(0, 8);
     box.innerHTML = '<div class="fx-grid fx-vidgrid">' +
       list.map(function (v) {
-        var poster = v.poster ? '<img src="' + FX.esc(v.poster) + '" alt="" style="width:100%;height:96px;object-fit:cover;display:block;background:#0c141f">'
-          : '<div style="width:100%;height:96px;background:#0c141f;display:grid;place-items:center;color:#7f95b3;font-size:11px">无预览图</div>';
+        var poster = v.poster ? '<img src="' + FX.esc(v.poster) + '" alt="" style="width:100%;height:96px;object-fit:cover;display:block;background:var(--fx-mon-canvas)">'
+          : '<div style="width:100%;height:96px;background:var(--fx-mon-canvas);display:grid;place-items:center;color:var(--fx-mon-ink-3);font-size:var(--fx-fs-xs)">无预览图</div>';
         // 真实标签为跌倒但没报出事件时不能写「正常」，否则等于把漏检说成阴性；
         // 只由形态段推断、未过门控的事件标「待核」，不计入确认次数
         var total = v.fall_count || 0;
@@ -280,10 +280,10 @@
     if (!rows.length) { tb.innerHTML = '<tr><td colspan="10" class="fx-empty">没有匹配的视频</td></tr>'; return; }
     tb.innerHTML = rows.map(function (v) {
       var isFall = (v.class || "").indexOf("跌倒") >= 0;
-      return "<tr>" +
-        "<td>" + FX.esc(v.video_id) + "</td>" +
-        '<td class="fx-nowrap">' + FX.esc(v.seq) + "</td>" +
-        '<td class="fx-nowrap">' + (isFall
+      return '<tr data-row="1">' +
+        '<td data-field="video">' + FX.esc(v.video_id) + "</td>" +
+        '<td class="fx-nowrap" data-field="seq">' + FX.esc(v.seq) + "</td>" +
+        '<td class="fx-nowrap" data-field="class">' + (isFall
           ? '<span class="fx-badge is-fall">跌倒</span>'
           : '<span class="fx-badge is-warn">日常活动</span>') +
         ((v.class || "").indexOf("主动躺下") >= 0
@@ -368,26 +368,27 @@
     var slice = rows.slice(start, start + size);
 
     tb.innerHTML = slice.map(function (r) {
-      return "<tr>" + frState.head.map(function (c) {
+      return '<tr data-row="1">' + frState.head.map(function (c) {
         var v = r[c];
+        var fld = c === "video_id" ? "video" : c;
         if (c === "label_class3") {
           var cls = v === "跌倒" ? "is-fall" : (v === "主动躺下" ? "is-warn" : (v === "正常" ? "is-ok" : ""));
-          return "<td>" + (cls ? '<span class="fx-badge ' + cls + '">' + FX.esc(v) + "</span>" : FX.esc(v)) + "</td>";
+          return '<td data-field="' + FX.esc(fld) + '">' + (cls ? '<span class="fx-badge ' + cls + '">' + FX.esc(v) + "</span>" : FX.esc(v)) + "</td>";
         }
-        if (c === "pose_ok") return "<td>" + (v === "1" ? '<span class="fx-badge is-ok">是</span>' : '<span class="fx-hint">否</span>') + "</td>";
-        return '<td class="is-num">' + FX.esc(v) + "</td>";
+        if (c === "pose_ok") return '<td data-field="' + FX.esc(fld) + '">' + (v === "1" ? '<span class="fx-badge is-ok">是</span>' : '<span class="fx-hint">否</span>') + "</td>";
+        return '<td class="is-num" data-field="' + FX.esc(fld) + '">' + FX.esc(v) + "</td>";
       }).join("") + "</tr>";
     }).join("");
 
     // 当前页用徽标显示，四向翻页用次级按钮；disabled 由 [disabled] 统一处理
     FX.$("frPager").innerHTML =
-      '<span class="fx-pager-info">第 ' + (start + 1) + "–" + Math.min(rows.length, start + size) +
+      '<span class="fx-pager-info" data-total="' + rows.length + '">第 ' + (start + 1) + "–" + Math.min(rows.length, start + size) +
         " 行 / 共 " + rows.length + " 行</span>" +
       '<span class="fx-spacer"></span>' +
       '<div class="fx-pager-nav">' +
       '<button class="fx-btn fx-btn-sm is-quiet" data-pg="first"' + (frState.page === 0 ? " disabled" : "") + ">首页</button>" +
       '<button class="fx-btn fx-btn-sm is-quiet" data-pg="prev"' + (frState.page === 0 ? " disabled" : "") + ">上一页</button>" +
-      '<span class="fx-badge is-brand fx-pager-idx">' + (frState.page + 1) + " / " + pages + "</span>" +
+      '<span class="fx-badge is-brand fx-pager-idx" aria-current="page">' + (frState.page + 1) + " / " + pages + "</span>" +
       '<button class="fx-btn fx-btn-sm is-quiet" data-pg="next"' + (frState.page >= pages - 1 ? " disabled" : "") + ">下一页</button>" +
       '<button class="fx-btn fx-btn-sm is-quiet" data-pg="last"' + (frState.page >= pages - 1 ? " disabled" : "") + ">末页</button>" +
       "</div>";

@@ -140,7 +140,9 @@
       b.classList.toggle("on", b.dataset.p === page);
     });
     FX.$$(".fx-page").forEach(function (s) {
-      s.classList.toggle("on", s.id === "pg-" + page);
+      var active = s.id === "pg-" + page;
+      s.classList.toggle("on", active);
+      s.dataset.active = active ? "true" : "false";
     });
 
     FX.$("pageTitle").textContent = FX.PAGES[page].title;

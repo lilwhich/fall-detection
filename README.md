@@ -2,6 +2,12 @@
 
 **Human Pose Estimation and Temporal Feature Fusion for Fall Detection**
 
+![Python](https://img.shields.io/badge/Python-3.12-206bc4?style=flat-square)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-Pose%2033pt-166534?style=flat-square)
+![OpenCV](https://img.shields.io/badge/OpenCV-MOG2%20%2B%20Energy-0f172a?style=flat-square)
+![PyTorch](https://img.shields.io/badge/PyTorch-MLP%20%2F%20TCN%20CPU-991b1b?style=flat-square)
+![WCAG](https://img.shields.io/badge/UI%20Contrast-WCAG%20AA%2FAAA-166534?style=flat-square)
+
 输入一段监控视频，输出「何时发生了跌倒 + 凭什么这么判」。判据由三部分组成：
 MediaPipe 骨架形态（A 路）、MOG2 前景几何（B 路）、帧差运动能量门控（C 路），
 可选叠加 MLP / 因果 TCN 做三分类（正常 / 跌倒 / 主动躺下）。全部在 CPU 上运行。
@@ -11,7 +17,11 @@ MediaPipe 骨架形态（A 路）、MOG2 前景几何（B 路）、帧差运动�
 
 ![分屏对照](assets/preview_1.jpg)
 
-> 左：原始监控画面 · 右：MediaPipe 33 关键点骨架 + 前景框 + 运动热力图 + 宽高比标尺
+> 左：原始监控画面 · 右：MediaPipe 33 关键点骨架（按身体部位语义着色）+ 前景框 + 运动热力图 + 宽高比标尺
+
+### 系统架构与数据流
+
+![系统架构与数据流](docs/architecture.svg)
 
 ---
 
@@ -70,6 +80,9 @@ python -m dl.registry                    # 自检：五折权重是否齐全、�
 系统架构与数据流：`docs/architecture.svg`。面试向的审计与问答：`docs/interview_audit.md`、`docs/interview_prep.md`（39 问）。
 
 ---
+
+<details>
+<summary><strong>展开完整技术文档（检测结果、事件口径、算法与模型细节、错误分析、演示台截图与文档索引）</strong></summary>
 
 ## 检测结果
 
@@ -1002,6 +1015,8 @@ node tests/cdp_interactions.js        # 69 项：交互 + 推理闭环 + 异常�
 - [`docs/interview_audit.md`](docs/interview_audit.md) —— **面试官视角审计报告**：P0~P3 问题清单、追问链、能力归属
 - [`docs/interview_prep.md`](docs/interview_prep.md) —— 简历项目经历（标准 / 精简）与 39 道技术追问
 - [`feature_schema.json`](feature_schema.json) —— 三层特征映射（机器可读，评审可直接核对）
+
+</details>
 
 ## 参考
 
