@@ -410,8 +410,8 @@
     mlp: {
       name: "MLP",
       mark: "MLP",
-      desc: "非时序基线：对窗口内 235 维特征做 mean+std 池化后接两层全连接。参数量最小，单窗最快。",
-      struct: "窗口池化 → FC 235→64 → ReLU → Dropout 0.2 → FC 64→3"
+      desc: "非时序基线：对窗口内 235 维特征做 mean+std 池化（470 维）后接两层全连接。参数量最小，单窗最快。",
+      struct: "窗口池化（mean+std）→ FC 470→128 → GELU → Dropout 0.3 → FC 128→3"
     },
     tcn: {
       name: "TCN",
@@ -435,11 +435,12 @@
         acceptance()
       ]);
       var stat = res[0].models || {}, exp = res[1], acc = res[2];
-      S.modelStat = res[0];
+      S.modelStat = stat;
 
       var recs = exp.records || [];
       function best(model) {
-        var sub = recs.filter(function (r) { return r.model === model && r.cv === "nested"; });
+        var sub = recs.filter(function (r) { return r.model === model && r.cv === "nested" && (r.subset || "").indexOf("全量") >= 0; });
+        if (!sub.length) sub = recs.filter(function (r) { return r.model === model && r.cv === "nested"; });
         if (!sub.length) sub = recs.filter(function (r) { return r.model === model; });
         sub.sort(function (a, b) { return (b.windows || 0) - (a.windows || 0); });
         return sub[0] || null;
@@ -452,21 +453,31 @@
           : (st && st.available
             ? '<span class="fx-badge is-ok"><i class="fx-dot"></i>权重就绪</span>'
             : '<span class="fx-badge is-fall">权重缺失</span>');
-        var rows = [
-          ["输入维度", st && st.expected_dim ? st.expected_dim + " 维" : (r ? "235 维" : "—")],
-          ["参数量", r ? r.params.toLocaleString() : "—"],
-          ["权重集", st && st.weights_set ? st.weights_set : (k === "stgcn" ? "无部署权重" : "—")],
-          ["窗口/步长", (st && st.config ? st.config.win + " s / " + st.config.stride + " s"
-            : (r ? r.win + " s / " + r.stride + " s" : "—"))],
-          ["实验 Macro-F1", r ? r.macro_f1.toFixed(4) + "（" + r.cv + "）" : "—"],
+        var offlineRows = [
+          ["评测集", r ? (r.subset || "—") + "（" + (r.windows || "—") + " 窗）" : "—"],
+          ["离线 Macro-F1", r ? r.macro_f1.toFixed(4) + "（" + r.cv + "）" : "—"],
+          ["参数量 / 维度", (r ? r.params.toLocaleString() : "—") + " / " + (st && st.expected_dim ? st.expected_dim + " 维" : "235 维")],
           ["单窗耗时", r && r.ms_per_window ? r.ms_per_window + " ms" : "—"]
         ];
+        var deployRows = (k === "stgcn" || !st || !st.available)
+          ? [["部署状态", k === "stgcn" ? "仅实验保留，未部署" : "未就绪（" + (st ? st.state : "missing") + "）"]]
+          : [
+              ["权重目录", st.dir || st.weights_set || "—"],
+              ["训练样本", (st.deployed_subset || "—") + (st.trained_windows ? "（" + st.trained_windows + " 窗）" : "")],
+              ["窗口 / 步长", st.config ? st.config.win + " s / " + st.config.stride + " s" : "—"],
+              ["权重 OOF F1", st.deployed_macro_f1 != null ? st.deployed_macro_f1.toFixed(4) + "（" + (st.deployed_cv || "nested") + "）" : "—"]
+            ];
         return '<div class="fx-card"><div class="fx-card-body fx-model-card">' +
           '<div class="fx-model-head"><div class="fx-model-mark' + (k === "stgcn" ? " is-alt" : "") + '">' +
           meta.mark + '</div><div style="min-width:0"><div class="fx-model-name">' + meta.name + "</div>" +
           '<div class="fx-model-desc">' + FX.esc(meta.desc) + "</div></div></div>" +
           "<div>" + badge + "</div>" +
-          '<dl class="fx-kv">' + rows.map(function (x) {
+          '<div class="fx-hint" style="font-weight:600;color:var(--fx-ink-2);margin-top:4px">离线全量评测</div>' +
+          '<dl class="fx-kv">' + offlineRows.map(function (x) {
+            return "<dt>" + x[0] + "</dt><dd>" + FX.esc(x[1]) + "</dd>";
+          }).join("") + "</dl>" +
+          '<div class="fx-hint" style="font-weight:600;color:var(--fx-ink-2);margin-top:6px">当前部署权重来源</div>' +
+          '<dl class="fx-kv">' + deployRows.map(function (x) {
             return "<dt>" + x[0] + "</dt><dd>" + FX.esc(x[1]) + "</dd>";
           }).join("") + "</dl>" +
           (st && st.available ? '<div class="fx-hint">' + FX.esc(st.weights_set_label || "") + "</div>" : "") +

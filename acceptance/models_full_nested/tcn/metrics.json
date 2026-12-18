@@ -1,0 +1,160 @@
+{
+  "config": {
+    "model": "tcn",
+    "win": 1.0,
+    "stride": 0.25,
+    "mode": "rich",
+    "min_pose": 0.5,
+    "epochs": 80,
+    "patience": 12,
+    "bs": 32,
+    "lr": 0.001,
+    "wd": 0.0001,
+    "ch": 64,
+    "drop": 0.2,
+    "folds": -1,
+    "cv": "nested",
+    "tag": "fullnested",
+    "seqs": null
+  },
+  "windows": 988,
+  "dropped": {
+    "unlabeled": 111,
+    "low_pose": 172,
+    "too_short": 0
+  },
+  "classes": {
+    "normal": 632,
+    "fall": 201,
+    "intentional_lying": 155
+  },
+  "overall": {
+    "accuracy": 0.902834008097166,
+    "macro_f1": 0.8732479309232462,
+    "per_class": {
+      "normal": {
+        "precision": 0.9621087314662273,
+        "recall": 0.9240506329113924,
+        "f1": 0.9426957223567393,
+        "support": 632
+      },
+      "fall": {
+        "precision": 0.7828054298642534,
+        "recall": 0.8606965174129353,
+        "f1": 0.8199052132701422,
+        "support": 201
+      },
+      "intentional_lying": {
+        "precision": 0.84375,
+        "recall": 0.8709677419354839,
+        "f1": 0.8571428571428571,
+        "support": 155
+      }
+    },
+    "confusion": [
+      [
+        584,
+        31,
+        17
+      ],
+      [
+        20,
+        173,
+        8
+      ],
+      [
+        3,
+        17,
+        135
+      ]
+    ],
+    "fall_f1": 0.8199052132701422,
+    "fall_recall": 0.8606965174129353,
+    "fall_precision": 0.7828054298642534,
+    "lying_false_fall_rate": 0.10967741935483871
+  },
+  "macro_f1_ci95": [
+    0.818995290527733,
+    0.9167762691592397
+  ],
+  "event_level": {
+    "fall_sequences": 30,
+    "detected": 29,
+    "detection_rate": 0.9666666666666667,
+    "adl_sequences": 40,
+    "false_events": 11,
+    "adl_hours": 0.0828,
+    "false_alarms_per_hour": 132.87,
+    "median_latency_s": 0.433
+  },
+  "per_fold": [
+    {
+      "fold": 0,
+      "n_train": 755,
+      "n_val": 233,
+      "best_epoch": 6,
+      "cv": "nested",
+      "test_macro_f1": 0.8703,
+      "test_acc": 0.9013,
+      "fall_recall": 0.8085,
+      "lying_false_fall": 0.1579,
+      "inner_fold": 1,
+      "inner_val_macro_f1": 0.9602
+    },
+    {
+      "fold": 1,
+      "n_train": 783,
+      "n_val": 205,
+      "best_epoch": 17,
+      "cv": "nested",
+      "test_macro_f1": 0.8845,
+      "test_acc": 0.8976,
+      "fall_recall": 0.8947,
+      "lying_false_fall": 0.0,
+      "inner_fold": 2,
+      "inner_val_macro_f1": 0.8349
+    },
+    {
+      "fold": 2,
+      "n_train": 788,
+      "n_val": 200,
+      "best_epoch": 9,
+      "cv": "nested",
+      "test_macro_f1": 0.8347,
+      "test_acc": 0.87,
+      "fall_recall": 1.0,
+      "lying_false_fall": 0.32,
+      "inner_fold": 3,
+      "inner_val_macro_f1": 0.9375
+    },
+    {
+      "fold": 3,
+      "n_train": 807,
+      "n_val": 181,
+      "best_epoch": 9,
+      "cv": "nested",
+      "test_macro_f1": 0.92,
+      "test_acc": 0.9392,
+      "fall_recall": 0.8158,
+      "lying_false_fall": 0.0,
+      "inner_fold": 4,
+      "inner_val_macro_f1": 0.9756
+    },
+    {
+      "fold": 4,
+      "n_train": 819,
+      "n_val": 169,
+      "best_epoch": 1,
+      "cv": "nested",
+      "test_macro_f1": 0.8764,
+      "test_acc": 0.9112,
+      "fall_recall": 0.7714,
+      "lying_false_fall": 0.0,
+      "inner_fold": 0,
+      "inner_val_macro_f1": 0.8607
+    }
+  ],
+  "params": 115267,
+  "inference_ms_per_window": 1.64,
+  "train_seconds": 135.6
+}

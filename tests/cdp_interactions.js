@@ -224,6 +224,39 @@ async function main() {
   check("时间轴点击跳转到中段", timeline.t > 0.5 && timeline.t < timeline.dur,
     timeline.t.toFixed(2) + "s / " + timeline.dur + "s");
 
+  // 空格快捷键控制播放/暂停（P1-6：pg.dataset.active === "true"）
+  const spacePlay = await evaluate(`(() => {
+    const v = document.getElementById("v");
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    v.pause();
+    const before = v.paused;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+    return new Promise((res) => setTimeout(() => res({ before, after: v.paused }), 250));
+  })()`);
+  check("检测页空格键可触发视频播放", spacePlay && spacePlay.before === true && spacePlay.after === false,
+    spacePlay ? ("paused: " + spacePlay.before + " → " + spacePlay.after) : "未执行");
+
+  // 跨页回归（P0-4）：访问模型中心后回检测页，S.modelStat 不应被外层对象覆写
+  const crossPage = await evaluate(`(() => {
+    FX.go("models");
+    return new Promise((res) => setTimeout(() => {
+      FX.go("detect");
+      setTimeout(() => {
+        var ms = FX.state.modelStat || {};
+        var mlpBtn = document.querySelector('#modesel [data-mode="mlp"]');
+        res({
+          hasMlp: !!(ms.mlp && typeof ms.mlp.available === "boolean"),
+          hasTcn: !!(ms.tcn && typeof ms.tcn.available === "boolean"),
+          mlpAvailable: !!(ms.mlp && ms.mlp.available),
+          mlpDisabled: mlpBtn ? mlpBtn.getAttribute("aria-disabled") : "missing"
+        });
+      }, 350);
+    }, 600));
+  })()`);
+  check("访问模型中心后回检测页，modelStat 仍可读到各模型状态",
+    crossPage && crossPage.hasMlp && crossPage.hasTcn && crossPage.mlpDisabled !== "true",
+    crossPage ? JSON.stringify(crossPage) : "未执行");
+
   /* ==================================================================
      2. 推理闭环（真实权重、真实视频）
      ================================================================== */

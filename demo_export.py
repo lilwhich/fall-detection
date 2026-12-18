@@ -61,7 +61,7 @@ LAB_DOWN = 4
 
 
 def postprocess_states(frames, fps):
-    """时序平滑: 5帧多数表决 + 倒地迟滞(需连续6帧形态回落才退出), 消除单帧抖动。"""
+    """时序平滑: 5帧真多数表决(票数相同才优先倒地) + 倒地迟滞(需连续6帧形态回落才退出), 消除单帧抖动。"""
     order = ["静止", "站立/行走", "倾斜", "下坠", "倒地"]
     lab = [order.index(f["state"]) if f["state"] in order else 0 for f in frames]
     n = len(lab)
@@ -69,8 +69,8 @@ def postprocess_states(frames, fps):
     for i in range(n):
         w = lab[max(0, i - 2):min(n, i + 3)]
         counts = {v: w.count(v) for v in set(w)}
-        # 倒地优先级最高(一旦出现即保留多数地位), 其余取出现次数最多
-        best = max(counts.items(), key=lambda kv: (kv[0] == LAB_DOWN, kv[1]))[0]
+        # 真多数表决: 先比出现次数，平票时才优先保留倒地
+        best = max(counts.items(), key=lambda kv: (kv[1], kv[0] == LAB_DOWN))[0]
         sm.append(best)
     # 迟滞: 倒地状态锁定, 需连续 6 帧形态明确回落(<1.05)才解锁
     out, state, relax = [], None, 0

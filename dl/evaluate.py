@@ -77,36 +77,46 @@ def predicted_events(windows, probs, thr=0.5):
 
 
 def event_level(seqs, windows, probs, thr=0.5):
-    """序列级：跌倒序列是否报出事件、ADL 序列误报次数、FA/h、报警延迟。
+    """序列级：跌倒序列检出率、ADL 误报与 fall_extra 拆列、FA/h、报警延迟。
 
-    只在**本次有预测窗口**的序列上统计，这样单折或部分折运行也有意义。
+    口径统一：
+    - 跌倒分母固定为 seqs 中的全部跌倒序列（切不出窗口的序列计为漏检，不从分母剔除）；
+    - 误报拆为「adl_false_events（ADL 序列上的全部事件）」与
+      「fall_extra_events（跌倒序列上落在 [onset-1s, onset+2s] 之外的额外事件）」两列，
+      总误报 total_false_events = adl_false_events + fall_extra_events，与规则系统同口径；
+    - false_events 保持兼容为 adl_false_events。
     """
     ev = predicted_events(windows, probs, thr)
-    seen = {w.seq for w in windows}
-    fall_seq = [s for s in seqs if s.seq_class == "fall" and s.name in seen]
-    adl_seq = [s for s in seqs if s.seq_class == "adl" and s.name in seen]
+    fall_seq = [s for s in seqs if s.seq_class == "fall"]
+    adl_seq = [s for s in seqs if s.seq_class == "adl"]
 
-    detected, latencies = 0, []
+    detected, latencies, fall_extra = 0, [], 0
     for s in fall_seq:
         # 官方跌倒起点：首个 0 标签帧
         onset = np.where(s.labels == C.LABEL_TRANSITION)[0]
         if not len(onset):
+            fall_extra += len(ev.get(s.name, []))
             continue
         t_on = onset[0] / s.fps
         hit = None
         for grp in ev.get(s.name, []):
+            grp_hit = None
             for e in grp:
                 t = e / s.fps
                 if t_on - 1.0 <= t <= t_on + 2.0:
-                    hit = t
+                    grp_hit = t
                     break
-            if hit is not None:
-                break
+            if grp_hit is not None:
+                if hit is None:
+                    hit = grp_hit
+            else:
+                fall_extra += 1
         if hit is not None:
             detected += 1
             latencies.append(hit - t_on)
 
-    false_events = sum(len(ev.get(s.name, [])) for s in adl_seq)
+    adl_false_events = sum(len(ev.get(s.name, [])) for s in adl_seq)
+    adl_false_seqs = sum(1 for s in adl_seq if ev.get(s.name))
     hours = sum(s.n_frames / s.fps for s in adl_seq) / 3600.0
 
     return {
@@ -114,8 +124,12 @@ def event_level(seqs, windows, probs, thr=0.5):
         "detected": detected,
         "detection_rate": detected / max(1, len(fall_seq)),
         "adl_sequences": len(adl_seq),
-        "false_events": false_events,
+        "adl_false_seqs": adl_false_seqs,
+        "false_events": adl_false_events,
+        "adl_false_events": adl_false_events,
+        "fall_extra_events": fall_extra,
+        "total_false_events": adl_false_events + fall_extra,
         "adl_hours": round(hours, 4),
-        "false_alarms_per_hour": round(false_events / hours, 2) if hours > 0 else float("nan"),
+        "false_alarms_per_hour": round(adl_false_events / hours, 2) if hours > 0 else float("nan"),
         "median_latency_s": round(float(np.median(latencies)), 3) if latencies else float("nan"),
     }

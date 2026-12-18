@@ -102,7 +102,7 @@ def make_model(name, in_dim, args):
     if name == "tcn":
         return TCN(in_dim, len(C.CLASS_NAMES), ch=args.ch, drop=args.drop)
     if name == "mlp":
-        return MLP(in_dim, len(C.CLASS_NAMES), hidden=args.ch * 2, drop=0.3)
+        return MLP(in_dim, len(C.CLASS_NAMES), hidden=args.ch * 2, drop=args.drop)
     if name == "stgcn":
         return STGCN(in_ch=in_dim, n_classes=len(C.CLASS_NAMES),
                      widths=(args.ch, args.ch, args.ch), drop=args.drop)

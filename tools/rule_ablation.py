@@ -150,8 +150,12 @@ def chain(seq, energy, mode="AB2", gate="or", persist=True,
 
 
 def score_times(data, times_by_name, gtf, gta):
-    """把「每条序列的事件时刻」折算成事件级指标（唯一实现，供消融与嵌套验证共用）。"""
-    det = nfall = fp_seq = nadl = fp_ev = 0
+    """把「每条序列的事件时刻」折算成事件级指标（唯一实现，供消融与嵌套验证共用）。
+
+    误报事件拆为 adl_fp_events（ADL 序列上的全部事件）与 fall_extra_events（跌倒序列
+    命中窗口外的额外事件）两列，fp_events 为两者之和（与 dl/evaluate.py 同口径）。
+    """
+    det = nfall = fp_seq = nadl = adl_fp_ev = fall_extra_ev = 0
     miss, lags = [], []
     for item in data:
         seq, is_fall = item["seq"], item["is_fall"]
@@ -167,15 +171,16 @@ def score_times(data, times_by_name, gtf, gta):
                 lags.append(min(hit, key=lambda t: abs(t - t_on)) - t_on)
             else:
                 miss.append(seq["name"])
-            fp_ev += len(times) - len(hit)
+            fall_extra_ev += len(times) - len(hit)
         else:
             nadl += 1
             if times:
                 fp_seq += 1
-            fp_ev += len(times)
+            adl_fp_ev += len(times)
+    fp_ev = adl_fp_ev + fall_extra_ev
     return {"detected": det, "fall_seqs": nfall, "detection_rate": det / max(1, nfall),
             "fp_seqs": fp_seq, "adl_seqs": nadl, "fp_seq_rate": fp_seq / max(1, nadl),
-            "fp_events": fp_ev,
+            "fp_events": fp_ev, "adl_fp_events": adl_fp_ev, "fall_extra_events": fall_extra_ev,
             "median_lag_s": round(float(np.median(lags)), 3) if lags else None,
             "missed": miss}
 

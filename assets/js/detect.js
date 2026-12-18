@@ -112,7 +112,11 @@
         ? '<span class="fx-vi-truth' + (f.truth === "fall" ? " is-fall" : "") + '">' +
           FX.esc(f.truth_label || f.truth) + "</span>"
         : "";
+      var subsetTag = f.in_acceptance_subset
+        ? '<span class="fx-badge is-warn" title="该视频属于 10 段验收子集，非盲测样本">验收子集内样本，非盲测</span>'
+        : "";
       var tip = [];
+      if (f.in_acceptance_subset) tip.push("验收子集内样本，非盲测");
       if (f.truth) tip.push("真实标签：" + (f.truth_label || f.truth) + (f.source ? " · " + f.source : ""));
       if (f.note) tip.push(f.note);
       if (total > 0) {
@@ -124,7 +128,7 @@
         : '<span class="fx-vi-thumb">无图</span>';
       b.innerHTML =
         thumb +
-        '<span class="fx-vi-name">' + FX.esc(f.id) + "</span>" + truth +
+        '<span class="fx-vi-name">' + FX.esc(f.id) + "</span>" + truth + subsetTag +
         '<span class="fx-vi-meta">' + badge +
         '<span class="fx-vi-del" role="button" title="移除该视频及其生成文件" data-del="' + FX.esc(f.id) + '">' +
         '<svg class="fx-ico fx-ico-sm"><use href="#i-x"/></svg></span></span>';
@@ -159,6 +163,7 @@
       // 选择条右侧：真实标签 + 来源 + 实测说明（面试讲解时可直接照着念）
       if (note) {
         var seg = [];
+        if (cur.in_acceptance_subset) seg.push("验收子集内样本，非盲测");
         if (cur.truth) seg.push("真实标签：" + (cur.truth_label || cur.truth));
         if (cur.source) seg.push(cur.source);
         if (cur.note) seg.push(cur.note);
@@ -526,14 +531,14 @@
     (S.data.segments || []).forEach(function (s) {
       rows.push({
         t: s.start, kind: "seg", label: s.label,
-        detail: s.label + " 段 " + s.start.toFixed(2) + "–" + s.end.toFixed(2) + " s",
+        detail: FX.esc(s.label) + " 段 " + s.start.toFixed(2) + "–" + s.end.toFixed(2) + " s",
         route: "—"
       });
     });
     (S.data.events || []).forEach(function (e) {
       rows.push({
         t: e.t, kind: "fall", label: "跌倒",
-        detail: (e.detail || "") + "；" + (e.evidence || "") +
+        detail: FX.esc(e.detail || "") + "；" + FX.esc(e.evidence || "") +
           (e.gate_note ? '；<span style="color:var(--fx-ok)">' + FX.esc(e.gate_note) + "</span>" : ""),
         route: e.route
       });
@@ -541,7 +546,7 @@
     (S.data.rejected || []).forEach(function (e) {
       rows.push({
         t: e.t, kind: "reject", label: "疑似倒地",
-        detail: (e.detail || "") + "；" + (e.evidence || "") +
+        detail: FX.esc(e.detail || "") + "；" + FX.esc(e.evidence || "") +
           '；<span style="color:var(--fx-warn)">能量门控否决（' + FX.esc(e.gate_note || "无证据") + "）</span>",
         route: e.route
       });
@@ -767,8 +772,16 @@
 
     var cls = 0;
     for (var k = 1; k < 3; k++) if (p[k] > p[cls]) cls = k;
-    FX.$("st").textContent = CLASS_NAME[cls];
-    FX.$("st").style.color = CLASS_COLOR[cls];
+    var thr = (typeof r.thr === "number") ? r.thr : 0.5;
+    // 大字状态与报警徽标同口径：仅当 argmax==跌倒 且 p_fall >= thr 才显示「跌倒」；
+    // argmax 为跌倒但未达报警阈值时明确标注未达阈值，避免与无报警徽标自相矛盾。
+    if (cls === 1 && p[1] < thr) {
+      FX.$("st").textContent = CLASS_NAME[1] + "（未达报警阈值）";
+      FX.$("st").style.color = "var(--fx-warn)";
+    } else {
+      FX.$("st").textContent = CLASS_NAME[cls];
+      FX.$("st").style.color = CLASS_COLOR[cls];
+    }
 
     // 模型的报警按「报警区间」判定（起止时间），规则系统按「事件点 ± 0.6s」判定，
     // 两套口径不同，但都只把「此刻确实在报警」传给状态条
@@ -1066,7 +1079,7 @@
       document.addEventListener("keydown", function (e) {
         if (e.key === "Escape") { closeLib(); return; }
         var pg = FX.$("pg-detect");
-        if (!pg || !pg.classList.contains("active")) return;
+        if (!pg || pg.dataset.active !== "true") return;
         var tag = e.target && e.target.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
             tag === "BUTTON" || tag === "A" || (e.target && e.target.isContentEditable)) return;

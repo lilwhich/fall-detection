@@ -294,6 +294,25 @@ def main():
                 got = (d.get("models") or {}).get(m, {}).get("state")
                 check(got == exp, "/api/models 如实报告 %s 状态（%s）" % (m.upper(), got))
 
+            # 静态文件白名单安全检查（P1-7）：拒绝隐藏文件与 .py 源码
+            for bad_path in ("/.python_path", "/app.py"):
+                code = None
+                try:
+                    urllib.request.urlopen(base + bad_path, timeout=5)
+                    code = 200
+                except urllib.error.HTTPError as e:
+                    code = e.code
+                check(code in (403, 404), "静态白名单拦截 %s（HTTP %s）" % (bad_path, code))
+
+            # 非法 Content-Length 返回 400（P1-10）
+            import http.client
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("POST", "/api/scan", body=b"", headers={"Content-Length": "abc"})
+            resp_cl = conn.getresponse()
+            resp_cl.read()
+            conn.close()
+            check(resp_cl.status == 400, "非法 Content-Length 返回 400（实际 %s）" % resp_cl.status)
+
             if not avail:
                 H.skip("12. HTTP 推理闭环", "缺少可用权重，无法提交真实推理任务")
             else:
@@ -313,6 +332,7 @@ def main():
                         break
                 check(done is not None and done["state"] == "done",
                       "任务完成（state=%s）" % (done and done["state"]))
+                check("trace" not in (done or {}), "/api/job 不返回完整 traceback")
                 if done and done["state"] == "done":
                     dl = (done.get("meta") or {}).get("dl") or {}
                     r = dl.get("tcn") or {}

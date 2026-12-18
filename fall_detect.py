@@ -113,7 +113,8 @@ def run_route_a(path, annot_path=None, cb=None):
                 ys = [lm[i].y for i in range(33) if lm[i].visibility > 0.3]
                 f.update(ok=True, hip_y=float(hp[1]), angle=float(ang),
                          aspect=float((max(xs) - min(xs)) / max(max(ys) - min(ys), 1e-6)))
-            MP_DRAW.draw_landmarks(frame, res.pose_landmarks, MP_POSE.POSE_CONNECTIONS)
+            if annot_path:
+                f["_lm"] = res.pose_landmarks
         feats.append(f)
         idx += 1
         if cb and total and idx % 5 == 0:
@@ -233,7 +234,7 @@ def detect_falls_b_soft(rows, fps):
     只在前两级(A、B)都沉默时启用。用于低对比/斜躺/重编码导致形态信号偏弱的漏检:
     asp 只从 0.96 涨到 1.24 这种"差一点"的情形, 靠面积偏离 + 持续时间补回来。
     判定: asp > 1.18 持续 ≥0.5s, 且前景框面积相对基线偏离 >40%,
-          且质心下沉 >0.04, 且 1.5s 内曾出现过直立形态。
+          且前置证据满足「1.5s 内曾出现过直立形态」或「质心下沉 >0.04」（or，兜底宁宽勿漏）。
     """
     asp = fill_nan(smooth([r["aspect"] if r["ok"] else np.nan for r in rows], 3))
     cy = fill_nan(smooth([r["cy"] if r["ok"] else np.nan for r in rows], 3))
@@ -442,6 +443,8 @@ def process(path, outdir):
         if not ok:
             break
         t = idx / fps
+        if idx < len(feats) and feats[idx].get("_lm") is not None:
+            MP_DRAW.draw_landmarks(frame, feats[idx]["_lm"], MP_POSE.POSE_CONNECTIONS)
         if idx < len(asp_a) and not np.isnan(asp_a[idx]):
             st = "STAND" if asp_a[idx] < CFG["asp_tall"] else \
                  ("LYING" if asp_a[idx] > CFG["asp_wide"] else "TILT")

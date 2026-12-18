@@ -39,13 +39,14 @@ MODEL_LABELS = {"mlp": "MLP（非时序基线）", "tcn": "TCN（因果时序卷
                 "stgcn": "ST-GCN（实验性）"}
 PROD_MODELS = ("mlp", "tcn")          # 演示可选；stgcn 仅作实验保留
 
-# 权重集搜索顺序：优先用 nested（选轮不看测试折），没有再退回 outer（历史口径，指标偏乐观）
-# 两套都是 5 折交叉验证模型，目录互不覆盖。
-MODEL_SETS = ("models_nested", "models")
+# 权重集搜索顺序：优先用全量 70 段 nested（988 窗），其次验收子集 10 段 nested（152 窗），
+# 最后退回 outer（历史口径，指标偏乐观）。各套目录互不覆盖。
+MODEL_SETS = ("models_full_nested", "models_nested", "models")
 
 SET_LABEL = {
-    "models_nested": "nested（内层选轮，测试折不参与早停）",
-    "models": "outer（历史口径：测试折参与早停，指标偏乐观）",
+    "models_full_nested": "URFD 全量 70 段 nested（988 窗，内层选轮）",
+    "models_nested": "验收子集 10 段 nested（152 窗，内层选轮）",
+    "models": "验收子集 10 段 outer（152 窗，历史口径，测试折参与早停）",
 }
 
 
@@ -92,7 +93,7 @@ class Fold:
         if cfg["model"] == "tcn":
             net = TCN(in_dim, 3, ch=cfg["ch"], drop=cfg["drop"])
         elif cfg["model"] == "mlp":
-            net = MLP(in_dim, 3, hidden=cfg["ch"] * 2, drop=0.3)
+            net = MLP(in_dim, 3, hidden=cfg["ch"] * 2, drop=cfg.get("drop", 0.3))
         elif cfg["model"] == "stgcn":
             net = STGCN(in_ch=in_dim, n_classes=3, widths=(cfg["ch"],) * 3, drop=cfg["drop"])
         else:
@@ -162,6 +163,13 @@ class Registry:
         cfg = meta.get("config") or {}
         info["config"] = {k: cfg.get(k) for k in ("model", "win", "stride", "mode", "ch", "drop")}
         info["trained_windows"] = meta.get("windows")
+        ov = meta.get("overall") or {}
+        ci = meta.get("macro_f1_ci95") or [None, None]
+        info["deployed_cv"] = cfg.get("cv", "outer")
+        info["deployed_subset"] = "验收子集 10 段" if cfg.get("seqs") else "URFD 全量 70 段"
+        info["deployed_macro_f1"] = round(float(ov["macro_f1"]), 4) if "macro_f1" in ov else None
+        info["deployed_ci95"] = [round(float(ci[0]), 4), round(float(ci[1]), 4)] if ci[0] is not None else None
+        info["deployed_ms"] = meta.get("inference_ms_per_window")
 
         if cfg.get("model") != name:
             info["state"] = "incompatible"
