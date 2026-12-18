@@ -8,11 +8,11 @@
 <link rel="stylesheet" href="assets/vendor/tabler/tabler.min.css">
 <link rel="stylesheet" href="assets/css/app.css">
 <style id="fx-tokens">
-/* FallGuard 设计令牌唯一来源（与 theme_tokens.py 同名同值）
-   配色：tweakcn（中性色阶）+ Color Hunt（高对比报警/骨架语义色）
-   动效：Easings（easeOutCubic / easeInOutQuad，180-220ms，禁用 linear） */
+/* FallGuard 设计令牌唯一来源（Tabler 浅色管理台体系，与 app.css :root 同名同值）
+   背景 #f4f6fa · 卡片纯白 #ffffff · 主色 #206bc4 · 圆角 8px
+   动效：easeOutCubic 200ms（cubic-bezier(0.33, 1, 0.68, 1)） */
 :root {
-  --fx-bg: #f3f5f8;
+  --fx-bg: #f4f6fa;
   --fx-surface: #ffffff;
   --fx-surface-2: #f8fafc;
   --fx-surface-3: #f1f5f9;
@@ -23,7 +23,7 @@
   --fx-ink: #0f172a;
   --fx-ink-2: #334155;
   --fx-ink-3: #475569;
-  --fx-ink-4: #64748b;
+  --fx-ink-4: #596980;
 
   --fx-brand: #206bc4;
   --fx-brand-ink: #17538f;
@@ -67,12 +67,12 @@
   --fx-skel-alert: #f87171;
   --fx-skel-box: #22d3ee;
 
-  /* 具名缓动曲线（Easings.net）：禁用 linear */
-  --fx-ease: cubic-bezier(0.33, 1, 0.68, 1);           /* easeOutCubic */
+  /* 具名缓动曲线（Easings.net）：easeOutCubic 200ms */
+  --fx-ease: cubic-bezier(0.33, 1, 0.68, 1);
   --fx-ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
   --fx-ease-in-out-quad: cubic-bezier(0.45, 0, 0.55, 1);
-  --fx-t-fast: 180ms;
-  --fx-t-mid: 220ms;
+  --fx-t-fast: 200ms;
+  --fx-t-mid: 200ms;
   --fx-fs-metric: 17px;
 }
 </style>
@@ -98,6 +98,7 @@
   <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></symbol>
   <symbol id="i-sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></symbol>
@@ -115,7 +116,7 @@
       <div class="fx-brand-mark">FG</div>
       <div class="fx-brand-text">
         <b>FallGuard</b>
-        <span>跌倒检测平台 v2.0</span>
+        <span>跌倒检测平台 v2.1</span>
       </div>
     </div>
 
