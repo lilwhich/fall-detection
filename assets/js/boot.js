@@ -18,16 +18,20 @@
       b.addEventListener("click", function () { FX.go(b.dataset.p); });
     });
 
-    // 3) 侧边栏
+    // 3) 侧边栏（<900px 默认折叠为 56px 图标栏；>=900px 恢复上次桌面偏好）
     var toggle = FX.$("sidebarToggle");
     if (toggle) toggle.addEventListener("click", FX.toggleSidebar);
     var scrim = FX.$("sideScrim");
     if (scrim) scrim.addEventListener("click", FX.closeSidebar);
-    try {
-      if (localStorage.getItem("fx-collapsed") === "1" && global.innerWidth >= 1024) {
-        document.body.classList.add("fx-collapsed");
-      }
-    } catch (e) {}
+    FX.applySidebarForViewport();
+    FX.bindSidebarTooltip();
+    FX.updateSidebarEngines();
+    var mql = global.matchMedia ? global.matchMedia("(max-width: 899px)") : null;
+    if (mql) {
+      var onBp = function () { FX.applySidebarForViewport(); };
+      if (mql.addEventListener) mql.addEventListener("change", onBp);
+      else if (mql.addListener) mql.addListener(onBp);
+    }
 
     global.addEventListener("keydown", function (e) {
       if (e.key === "Escape") FX.closeSidebar();

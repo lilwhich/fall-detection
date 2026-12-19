@@ -106,50 +106,67 @@
   <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="i-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="i-panel-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></symbol>
+  <symbol id="i-panel-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></symbol>
 </svg>
 
 <div class="fx-shell">
 
   <!-- ============================ 侧边栏 ============================ -->
-  <aside class="fx-side" id="sidebar">
+  <aside class="fx-side" id="sidebar" aria-label="主导航">
     <div class="fx-brand">
       <div class="fx-brand-mark">FG</div>
       <div class="fx-brand-text">
         <b>FallGuard</b>
         <span>跌倒检测平台 v2.1</span>
       </div>
+      <button class="fx-side-toggle" id="sidebarToggle" type="button" title="折叠侧边栏" aria-label="折叠侧边栏" aria-expanded="true" data-tip="展开侧边栏">
+        <svg class="fx-ico fx-ico-collapse"><use href="#i-panel-close"/></svg>
+        <svg class="fx-ico fx-ico-expand"><use href="#i-panel-open"/></svg>
+      </button>
     </div>
 
     <nav class="fx-nav" id="nav">
-      <div class="fx-nav-group">监控</div>
-      <button class="fx-nav-item on" data-p="overview">
-        <svg class="fx-ico"><use href="#i-overview"/></svg><span class="fx-nav-label">系统总览</span>
-      </button>
-      <button class="fx-nav-item" data-p="detect">
-        <svg class="fx-ico"><use href="#i-detect"/></svg><span class="fx-nav-label">视频检测</span>
-        <span class="fx-nav-badge" id="navVideoCount">0</span>
-      </button>
+      <div class="fx-nav-section" role="group" aria-label="监测">
+        <div class="fx-nav-group">监测</div>
+        <button class="fx-nav-item on" type="button" data-p="overview" data-tip="系统总览" aria-label="系统总览">
+          <svg class="fx-ico"><use href="#i-overview"/></svg><span class="fx-nav-label">系统总览</span>
+        </button>
+        <button class="fx-nav-item" type="button" data-p="detect" data-tip="视频检测" aria-label="视频检测">
+          <svg class="fx-ico"><use href="#i-detect"/></svg><span class="fx-nav-label">视频检测</span>
+          <span class="fx-nav-badge" id="navVideoCount">0</span>
+        </button>
+      </div>
 
-      <div class="fx-nav-group">数据与模型</div>
-      <button class="fx-nav-item" data-p="dataset">
-        <svg class="fx-ico"><use href="#i-dataset"/></svg><span class="fx-nav-label">数据集管理</span>
-      </button>
-      <button class="fx-nav-item" data-p="models">
-        <svg class="fx-ico"><use href="#i-models"/></svg><span class="fx-nav-label">模型中心</span>
-      </button>
-      <button class="fx-nav-item" data-p="experiments">
-        <svg class="fx-ico"><use href="#i-exp"/></svg><span class="fx-nav-label">实验分析</span>
-      </button>
+      <div class="fx-nav-section" role="group" aria-label="模型">
+        <div class="fx-nav-group">模型</div>
+        <button class="fx-nav-item" type="button" data-p="dataset" data-tip="数据集管理" aria-label="数据集管理">
+          <svg class="fx-ico"><use href="#i-dataset"/></svg><span class="fx-nav-label">数据集管理</span>
+        </button>
+        <button class="fx-nav-item" type="button" data-p="models" data-tip="模型中心" aria-label="模型中心">
+          <svg class="fx-ico"><use href="#i-models"/></svg><span class="fx-nav-label">模型中心</span>
+        </button>
+        <button class="fx-nav-item" type="button" data-p="experiments" data-tip="实验分析" aria-label="实验分析">
+          <svg class="fx-ico"><use href="#i-exp"/></svg><span class="fx-nav-label">实验分析</span>
+        </button>
+      </div>
 
-      <div class="fx-nav-group">系统</div>
-      <button class="fx-nav-item" data-p="settings">
-        <svg class="fx-ico"><use href="#i-settings"/></svg><span class="fx-nav-label">系统设置</span>
-      </button>
+      <div class="fx-nav-section" role="group" aria-label="系统">
+        <div class="fx-nav-group">系统</div>
+        <button class="fx-nav-item" type="button" data-p="settings" data-tip="系统设置" aria-label="系统设置">
+          <svg class="fx-ico"><use href="#i-settings"/></svg><span class="fx-nav-label">系统设置</span>
+        </button>
+      </div>
     </nav>
 
-    <div class="fx-side-foot">
-      规则 A/B/B2 + MLP + TCN<br>
-      <span style="color:var(--fx-ink-4)">纯 CPU 推理 · 本地运行</span>
+    <div class="fx-side-foot" id="sideStatus" data-tip="引擎状态探测中 · v2.1.0" aria-label="引擎状态与版本">
+      <div class="fx-side-engines" id="sideEngines">
+        <span class="fx-eng-item" id="engRule" title="规则引擎：就绪"><i class="fx-eng-dot is-ok"></i><span>规则</span></span>
+        <span class="fx-eng-item" id="engMlp" title="MLP：探测中"><i class="fx-eng-dot"></i><span>MLP</span></span>
+        <span class="fx-eng-item" id="engTcn" title="TCN：探测中"><i class="fx-eng-dot"></i><span>TCN</span></span>
+      </div>
+      <div class="fx-side-ver">v2.1.0</div>
+      <i class="fx-eng-dot fx-side-dot-mini is-ok" id="engMiniDot" aria-hidden="true"></i>
     </div>
   </aside>
   <div class="fx-side-scrim" id="sideScrim"></div>
@@ -157,9 +174,6 @@
   <!-- ============================ 主区 ============================ -->
   <div class="fx-main">
     <header class="fx-top">
-      <button class="fx-icon-btn fx-top-menu" id="sidebarToggle" title="收起/展开侧边栏" aria-label="切换侧边栏">
-        <svg class="fx-ico"><use href="#i-menu"/></svg>
-      </button>
       <div class="fx-top-title">
         <h1 id="pageTitle">系统总览</h1>
         <span id="pageSub">运行状态与最近检测记录</span>
@@ -834,6 +848,7 @@
 </div>
 
 <div class="fx-toasts" id="toasts"></div>
+<div class="fx-side-tip" id="sideTip" role="tooltip" hidden></div>
 
 <script src="assets/js/core.js"></script>
 <script src="assets/js/charts.js"></script>

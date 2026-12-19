@@ -174,24 +174,141 @@
   };
 
   /* ------------------------------------------------------------- 侧边栏 */
+  var sideTipTimer = null;
+
+  FX.hideSideTip = function () {
+    if (sideTipTimer) { clearTimeout(sideTipTimer); sideTipTimer = null; }
+    var tip = FX.$("sideTip");
+    if (tip) tip.hidden = true;
+  };
+
+  FX.syncSidebarA11y = function () {
+    var btn = FX.$("sidebarToggle");
+    if (!btn) return;
+    var collapsed = document.body.classList.contains("fx-collapsed");
+    var label = collapsed ? "展开侧边栏" : "折叠侧边栏";
+    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    btn.dataset.tip = label;
+    if (!collapsed) FX.hideSideTip();
+  };
+
+  FX.applySidebarForViewport = function () {
+    var side = FX.$("sidebar"), scrim = FX.$("sideScrim");
+    if (global.innerWidth < 900) {
+      if (side && side.classList.contains("open")) {
+        document.body.classList.remove("fx-collapsed");
+      } else {
+        document.body.classList.add("fx-collapsed");
+        if (scrim) scrim.classList.remove("on");
+      }
+    } else {
+      if (side) side.classList.remove("open");
+      if (scrim) scrim.classList.remove("on");
+      var saved = false;
+      try { saved = localStorage.getItem("fx-collapsed") === "1"; } catch (e) {}
+      document.body.classList.toggle("fx-collapsed", saved);
+    }
+    FX.syncSidebarA11y();
+  };
+
   FX.closeSidebar = function () {
     var side = FX.$("sidebar"), scrim = FX.$("sideScrim");
     if (side) side.classList.remove("open");
     if (scrim) scrim.classList.remove("on");
+    if (global.innerWidth < 900) {
+      document.body.classList.add("fx-collapsed");
+    }
+    FX.syncSidebarA11y();
   };
 
   FX.toggleSidebar = function () {
-    if (global.innerWidth < 1024) {
+    FX.hideSideTip();
+    if (global.innerWidth < 900) {
       var side = FX.$("sidebar"), scrim = FX.$("sideScrim");
-      var open = !side.classList.contains("open");
-      side.classList.toggle("open", open);
-      scrim.classList.toggle("on", open);
+      var open = !(side && side.classList.contains("open"));
+      if (side) side.classList.toggle("open", open);
+      if (scrim) scrim.classList.toggle("on", open);
+      document.body.classList.toggle("fx-collapsed", !open);
+      FX.syncSidebarA11y();
     } else {
       document.body.classList.toggle("fx-collapsed");
       try { localStorage.setItem("fx-collapsed", document.body.classList.contains("fx-collapsed") ? "1" : "0"); } catch (e) {}
+      FX.syncSidebarA11y();
       // 侧栏宽度变化后图表需要重新量尺寸
       setTimeout(function () { if (global.FX.charts) FX.charts.renderAll(); }, 220);
     }
+  };
+
+  FX.bindSidebarTooltip = function () {
+    var tip = FX.$("sideTip");
+    if (!tip) return;
+    FX.$$("#sidebar [data-tip]").forEach(function (el) {
+      function show() {
+        if (!document.body.classList.contains("fx-collapsed")) return;
+        var text = el.dataset.tip;
+        if (!text) return;
+        FX.hideSideTip();
+        sideTipTimer = setTimeout(function () {
+          if (!document.body.classList.contains("fx-collapsed")) return;
+          var r = el.getBoundingClientRect();
+          tip.textContent = text;
+          tip.style.left = Math.round(r.right + 8) + "px";
+          tip.style.top = Math.round(r.top + r.height / 2) + "px";
+          tip.hidden = false;
+        }, 300);
+      }
+      el.addEventListener("mouseenter", show);
+      el.addEventListener("mouseleave", FX.hideSideTip);
+      el.addEventListener("blur", FX.hideSideTip);
+      el.addEventListener("click", FX.hideSideTip);
+    });
+  };
+
+  FX.updateSidebarEngines = function () {
+    function paint(id, ok, text) {
+      var el = FX.$(id);
+      if (!el) return;
+      var dot = el.querySelector(".fx-eng-dot");
+      if (dot) {
+        dot.classList.toggle("is-ok", ok === true);
+        dot.classList.toggle("is-bad", ok === false);
+      }
+      el.setAttribute("title", text);
+    }
+    fetch("api/models", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) {
+      var m = (j && j.models) || {};
+      var mlpOk = !!(m.mlp && m.mlp.available);
+      var tcnOk = !!(m.tcn && m.tcn.available);
+      paint("engRule", true, "规则引擎：就绪");
+      paint("engMlp", mlpOk, "MLP：" + (mlpOk ? "权重就绪" : "权重缺失"));
+      paint("engTcn", tcnOk, "TCN：" + (tcnOk ? "权重就绪" : "权重缺失"));
+      var mini = FX.$("engMiniDot");
+      if (mini) {
+        var allOk = mlpOk && tcnOk;
+        mini.classList.toggle("is-ok", allOk);
+        mini.classList.toggle("is-bad", !allOk);
+      }
+      var st = FX.$("sideStatus");
+      if (st) {
+        st.dataset.tip = "规则:就绪 · MLP:" + (mlpOk ? "就绪" : "缺失") + " · TCN:" + (tcnOk ? "就绪" : "缺失") + " · v2.1.0";
+      }
+    }).catch(function () {
+      paint("engRule", true, "规则引擎：就绪");
+      paint("engMlp", false, "MLP：状态未知");
+      paint("engTcn", false, "TCN：状态未知");
+      var mini = FX.$("engMiniDot");
+      if (mini) {
+        mini.classList.remove("is-ok");
+        mini.classList.add("is-bad");
+      }
+      var st = FX.$("sideStatus");
+      if (st) st.dataset.tip = "规则:就绪 · 深度模型状态未获取 · v2.1.0";
+    });
   };
 
   /* ------------------------------------------------------------- 顶栏状态 */
