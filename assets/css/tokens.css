@@ -1,0 +1,121 @@
+/* ============================================================================
+   FallGuard V3 · 暗室 CV 监看台设计令牌（唯一来源）
+   风格：哑光深炭分层 + 1px 细线直边拼缝（零渐变 / 零玻璃拟态 / 零霓虹发光 / 零软阴影）
+   骨架部位色与 theme_tokens.py 保持同名同值
+   ========================================================================== */
+:root {
+  /* 哑光暗面阶梯（靠 4 档明度差区分层级） */
+  --fx-stage: #0B0D10;       /* 视频画布 / 时间轴轨道 / 底部遥测带 */
+  --fx-bg: #111419;          /* 主面板底色 / 顶控条 */
+  --fx-recess: #161A21;      /* 凹槽 / 表头 / 素材栏 / 上下文条 */
+  --fx-ctl: #1E242E;         /* 控件常态 / 分段轨道 */
+  --fx-ctl-hi: #272F3C;      /* 控件 / 列表行悬停 */
+  --fx-ctl-active: #2F3949;  /* 按压态 */
+
+  /* 结构细线（全场 1px） */
+  --fx-line: #262C36;        /* 主分栏 / 表头 / 指标带细线 */
+  --fx-line-ctl: #36404F;    /* 可点控件描边 */
+  --fx-line-strong: #465366; /* 强分隔 / 悬停描边 */
+  --fx-grid-line: #1C212A;   /* 示波器内部网格线 */
+
+  /* 文字阶梯（on #111419 实测 16.90:1 / 11.62:1 / 7.04:1 / 5.84:1） */
+  --fx-ink: #F3F5F8;
+  --fx-ink-2: #C5CEDB;
+  --fx-ink-3: #94A1B3;
+  --fx-ink-4: #8492A6;
+  --fx-on-accent: #FFFFFF;
+
+  /* 信号主色（钴蓝，禁用紫蓝渐变；白字 on #1D4ED8 = 6.70:1） */
+  --fx-brand: #1D4ED8;
+  --fx-brand-hi: #2563EB;
+  --fx-brand-lo: #1E40AF;
+  --fx-brand-soft: #132238;
+  --fx-brand-ink: #93C5FD;
+  --fx-brand-line: #1E3A5F;
+
+  /* 暗室语义信号色（全部 ≥7:1 AAA 级） */
+  --fx-ok: #86EFAC;
+  --fx-ok-soft: #0D2618;
+  --fx-ok-line: #1B4D30;
+
+  --fx-warn: #FCD34D;
+  --fx-warn-soft: #291D0A;
+  --fx-warn-line: #5C4012;
+
+  --fx-suspect: #FDBA74;
+  --fx-suspect-soft: #2B170B;
+  --fx-suspect-line: #663415;
+
+  --fx-fall: #FCA5A5;
+  --fx-fall-soft: #2D1114;
+  --fx-fall-line: #7F1D1D;
+  --fx-fall-solid: #991B1B;   /* 实心报警底，配白字 8.31:1 */
+  --fx-fall-border: #DC2626;  /* 报警高亮描边 */
+
+  --fx-idle: #94A1B3;
+  --fx-idle-soft: #1A2029;
+  --fx-idle-line: #2F3744;
+
+  /* 实心时间轴段块色（高对比，白字可读） */
+  --fx-mon-ok: #15803D;
+  --fx-mon-idle: #475569;
+  --fx-mon-warn: #B45309;
+  --fx-mon-suspect: #C2410C;
+  --fx-mon-fall: #991B1B;
+  --fx-mon-fall-border: #FCA5A5;
+  --fx-mon-canvas: #0B0D10;
+  --fx-mon-bar: #111419;
+  --fx-mon-ink: #F3F5F8;
+  --fx-mon-ink-2: #C5CEDB;
+  --fx-mon-ink-3: #8492A6;
+
+  /* 骨架部位固定语义色（与 theme_tokens.py 同名同值） */
+  --fx-skel-torso: #e2e8f0;
+  --fx-skel-left: #38bdf8;
+  --fx-skel-right: #fb923c;
+  --fx-skel-head: #c084fc;
+  --fx-skel-joint: #facc15;
+  --fx-skel-weak: #64748b;
+  --fx-skel-alert: #f87171;
+  --fx-skel-box: #22d3ee;
+
+  /* 浮层克制阴影与遮罩（静态面板一律零阴影） */
+  --fx-scrim: rgba(5, 7, 10, 0.72);
+  --fx-pop-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --fx-chart-ev-fill: rgba(153, 27, 27, 0.24);
+  --fx-chart-dot-stroke: #111419;
+  --fx-mon-seg-div: rgba(11, 13, 16, 0.65);
+  --fx-missing-hatch: rgba(255, 255, 255, 0.05);
+  --fx-ci-line: rgba(243, 245, 248, 0.55);
+  --fx-ci-cap: rgba(243, 245, 248, 0.78);
+  --fx-outer-bar: #526073;
+  --fx-alt-bar: #3B82F6;
+
+  /* 尺寸与圆角（面板一律 0px 直边拼缝） */
+  --v3-top-h: 40px;
+  --v3-ctx-h: 26px;
+  --v3-tally-h: 24px;
+  --v3-rail-l: 208px;
+  --v3-rail-r: 332px;
+  --v3-r-pane: 0px;
+  --v3-r-ctl: 3px;
+  --v3-r-badge: 2px;
+  --v3-r-pop: 4px;
+
+  /* 字体与阶梯 */
+  --fx-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+             "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --fx-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas,
+                  "Liberation Mono", monospace;
+  --v3-fs-verdict: 24px;
+  --v3-fs-kpi: 22px;
+  --v3-fs-title: 14px;
+  --v3-fs-body: 13px;
+  --v3-fs-sm: 12px;
+  --v3-fs-xs: 11px;
+
+  /* 动效曲线（与 Anime.js v4 保持一致：禁用 linear 与 bounce） */
+  --fx-ease: cubic-bezier(0.33, 1, 0.68, 1); /* outCubic */
+  --fx-t-micro: 120ms;
+  --fx-t-state: 200ms;
+}

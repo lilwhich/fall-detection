@@ -118,43 +118,45 @@
 
   /* ------------------------------------------------------------- 路由 */
   FX.PAGES = {
-    overview:    { title: "系统总览", sub: "运行状态与最近检测记录" },
-    detect:      { title: "视频检测", sub: "上传视频 · 骨架提取 · 五级判定 / 深度模型推理" },
-    dataset:     { title: "数据集管理", sub: "验收数据集与逐帧指标" },
-    models:      { title: "模型中心", sub: "权重状态、结构与性能对比" },
-    experiments: { title: "实验分析", sub: "交叉验证指标与混淆矩阵" },
-    settings:    { title: "系统设置", sub: "运行环境与依赖状态" }
+    detect:      { title: "视频检测", sub: "上传视频 · 双画布同步骨架 · 五级判定 / 深度模型推理" },
+    overview:    { title: "总览墙", sub: "6 列指标标尺 · 暗室监视墙 · 报警事件流" },
+    dataset:     { title: "数据集管理", sub: "验收数据集与 1841 帧主从联动浏览器" },
+    models:      { title: "模型中心", sub: "权重状态、三列规格矩阵与性能对比" },
+    experiments: { title: "实验分析", sub: "交叉验证指标、置信区间与混淆矩阵" },
+    settings:    { title: "系统设置", sub: "运行环境、只读依赖检查与规则参数" }
   };
 
-  FX.currentPage = "overview";
+  FX.currentPage = "detect";
 
   FX.go = function (page, opts) {
-    if (!FX.PAGES[page]) page = "overview";
-    if (page === FX.currentPage && !(opts && opts.force)) {
-      FX.closeSidebar();
-      return;
-    }
+    if (!FX.PAGES[page]) page = "detect";
+    if (page === FX.currentPage && !(opts && opts.force)) return;
     FX.currentPage = page;
 
     FX.$$("#nav .fx-nav-item").forEach(function (b) {
       b.classList.toggle("on", b.dataset.p === page);
     });
+    var activeSection = null;
     FX.$$(".fx-page").forEach(function (s) {
       var active = s.id === "pg-" + page;
       s.classList.toggle("on", active);
       s.dataset.active = active ? "true" : "false";
+      if (active) activeSection = s;
     });
 
+    document.body.classList.toggle("v3-lock-detect", page === "detect");
     FX.$("pageTitle").textContent = FX.PAGES[page].title;
     FX.$("pageSub").textContent = FX.PAGES[page].sub;
-    document.title = FX.PAGES[page].title + " · 跌倒检测平台";
+    document.title = FX.PAGES[page].title + " · FallGuard 跌倒检测监看台";
 
-    FX.closeSidebar();
     if (location.hash.slice(1) !== page) {
       history.replaceState(null, "", "#" + page);
     }
 
-    // 页面首次展示时才取数 / 画图（隐藏容器宽度为 0，画不出正确尺寸）
+    if (FX.motion && activeSection && !(opts && opts.skipAnim)) {
+      FX.motion.enterView(activeSection);
+    }
+
     if (page === "detect") {
       requestAnimationFrame(function () {
         if (global.FX.charts) FX.charts.renderAll();
@@ -173,104 +175,12 @@
     }
   };
 
-  /* ------------------------------------------------------------- 侧边栏 */
-  var sideTipTimer = null;
-
-  FX.hideSideTip = function () {
-    if (sideTipTimer) { clearTimeout(sideTipTimer); sideTipTimer = null; }
-    var tip = FX.$("sideTip");
-    if (tip) tip.hidden = true;
-  };
-
-  FX.syncSidebarA11y = function () {
-    var btn = FX.$("sidebarToggle");
-    if (!btn) return;
-    var collapsed = document.body.classList.contains("fx-collapsed");
-    var label = collapsed ? "展开侧边栏" : "折叠侧边栏";
-    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    btn.setAttribute("aria-label", label);
-    btn.setAttribute("title", label);
-    btn.dataset.tip = label;
-    if (!collapsed) FX.hideSideTip();
-  };
-
-  FX.applySidebarForViewport = function () {
-    var side = FX.$("sidebar"), scrim = FX.$("sideScrim");
-    if (global.innerWidth < 900) {
-      if (side && side.classList.contains("open")) {
-        document.body.classList.remove("fx-collapsed");
-      } else {
-        document.body.classList.add("fx-collapsed");
-        if (scrim) scrim.classList.remove("on");
-      }
-    } else {
-      if (side) side.classList.remove("open");
-      if (scrim) scrim.classList.remove("on");
-      var saved = false;
-      try { saved = localStorage.getItem("fx-collapsed") === "1"; } catch (e) {}
-      document.body.classList.toggle("fx-collapsed", saved);
-    }
-    FX.syncSidebarA11y();
-  };
-
-  FX.closeSidebar = function () {
-    var side = FX.$("sidebar"), scrim = FX.$("sideScrim");
-    if (side) side.classList.remove("open");
-    if (scrim) scrim.classList.remove("on");
-    if (global.innerWidth < 900) {
-      document.body.classList.add("fx-collapsed");
-    }
-    FX.syncSidebarA11y();
-  };
-
-  FX.toggleSidebar = function () {
-    FX.hideSideTip();
-    if (global.innerWidth < 900) {
-      var side = FX.$("sidebar"), scrim = FX.$("sideScrim");
-      var open = !(side && side.classList.contains("open"));
-      if (side) side.classList.toggle("open", open);
-      if (scrim) scrim.classList.toggle("on", open);
-      document.body.classList.toggle("fx-collapsed", !open);
-      FX.syncSidebarA11y();
-    } else {
-      document.body.classList.toggle("fx-collapsed");
-      try { localStorage.setItem("fx-collapsed", document.body.classList.contains("fx-collapsed") ? "1" : "0"); } catch (e) {}
-      FX.syncSidebarA11y();
-      // 侧栏宽度变化后图表需要重新量尺寸
-      setTimeout(function () { if (global.FX.charts) FX.charts.renderAll(); }, 220);
-    }
-  };
-
-  FX.bindSidebarTooltip = function () {
-    var tip = FX.$("sideTip");
-    if (!tip) return;
-    FX.$$("#sidebar [data-tip]").forEach(function (el) {
-      function show() {
-        if (!document.body.classList.contains("fx-collapsed")) return;
-        var text = el.dataset.tip;
-        if (!text) return;
-        FX.hideSideTip();
-        sideTipTimer = setTimeout(function () {
-          if (!document.body.classList.contains("fx-collapsed")) return;
-          var r = el.getBoundingClientRect();
-          tip.textContent = text;
-          tip.style.left = Math.round(r.right + 8) + "px";
-          tip.style.top = Math.round(r.top + r.height / 2) + "px";
-          tip.hidden = false;
-        }, 300);
-      }
-      el.addEventListener("mouseenter", show);
-      el.addEventListener("mouseleave", FX.hideSideTip);
-      el.addEventListener("blur", FX.hideSideTip);
-      el.addEventListener("click", FX.hideSideTip);
-    });
-  };
-
-  FX.updateSidebarEngines = function () {
+  /* ------------------------------------------------------------- 底部遥测三引擎灯 */
+  FX.updateEngineTally = function () {
     function paint(id, ok, text) {
       var el = FX.$(id);
       if (!el) return;
-      var dot = el.querySelector(".fx-eng-dot");
+      var dot = el.querySelector(".v3-eng-dot");
       if (dot) {
         dot.classList.toggle("is-ok", ok === true);
         dot.classList.toggle("is-bad", ok === false);
@@ -287,27 +197,10 @@
       paint("engRule", true, "规则引擎：就绪");
       paint("engMlp", mlpOk, "MLP：" + (mlpOk ? "权重就绪" : "权重缺失"));
       paint("engTcn", tcnOk, "TCN：" + (tcnOk ? "权重就绪" : "权重缺失"));
-      var mini = FX.$("engMiniDot");
-      if (mini) {
-        var allOk = mlpOk && tcnOk;
-        mini.classList.toggle("is-ok", allOk);
-        mini.classList.toggle("is-bad", !allOk);
-      }
-      var st = FX.$("sideStatus");
-      if (st) {
-        st.dataset.tip = "规则:就绪 · MLP:" + (mlpOk ? "就绪" : "缺失") + " · TCN:" + (tcnOk ? "就绪" : "缺失") + " · v2.1.0";
-      }
     }).catch(function () {
       paint("engRule", true, "规则引擎：就绪");
       paint("engMlp", false, "MLP：状态未知");
       paint("engTcn", false, "TCN：状态未知");
-      var mini = FX.$("engMiniDot");
-      if (mini) {
-        mini.classList.remove("is-ok");
-        mini.classList.add("is-bad");
-      }
-      var st = FX.$("sideStatus");
-      if (st) st.dataset.tip = "规则:就绪 · 深度模型状态未获取 · v2.1.0";
     });
   };
 

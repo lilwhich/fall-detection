@@ -3,83 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>跌倒检测平台 · 计算机视觉监控</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23206bc4'/%3E%3Cpath d='M9 21l4-6 3 3 4-7 3 10' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/vendor/tabler/tabler.min.css">
-<link rel="stylesheet" href="assets/css/app.css">
-<style id="fx-tokens">
-/* FallGuard 设计令牌唯一来源（Tabler 浅色管理台体系，与 app.css :root 同名同值）
-   背景 #f4f6fa · 卡片纯白 #ffffff · 主色 #206bc4 · 圆角 8px
-   动效：easeOutCubic 200ms（cubic-bezier(0.33, 1, 0.68, 1)） */
-:root {
-  --fx-bg: #f4f6fa;
-  --fx-surface: #ffffff;
-  --fx-surface-2: #f8fafc;
-  --fx-surface-3: #f1f5f9;
-  --fx-line: #dce3ec;
-  --fx-line-2: #cbd5e1;
-  --fx-line-3: #94a3b8;
-
-  --fx-ink: #0f172a;
-  --fx-ink-2: #334155;
-  --fx-ink-3: #475569;
-  --fx-ink-4: #596980;
-
-  --fx-brand: #206bc4;
-  --fx-brand-ink: #17538f;
-  --fx-brand-soft: #e9f1fb;
-  --fx-brand-line: #c5daf3;
-
-  --fx-ok: #14532d;
-  --fx-ok-soft: #f0fdf4;
-  --fx-warn: #78350f;
-  --fx-warn-soft: #fffbeb;
-  --fx-suspect: #7c2d12;
-  --fx-suspect-soft: #fff7ed;
-  --fx-fall: #991b1b;
-  --fx-fall-soft: #fef2f2;
-  --fx-fall-line: #fca5a5;
-  --fx-idle: #475569;
-  --fx-idle-soft: #f1f5f9;
-
-  --fx-mon-canvas: #0a0f16;
-  --fx-mon-bar: #121b26;
-  --fx-mon-ctl: #1b2633;
-  --fx-mon-ctl-hi: #24313f;
-  --fx-mon-line: #334155;
-  --fx-mon-ink: #f1f5f9;
-  --fx-mon-ink-2: #cbd5e1;
-  --fx-mon-ink-3: #94a3b8;
-  --fx-mon-ok: #15803d;
-  --fx-mon-idle: #475569;
-  --fx-mon-warn: #b45309;
-  --fx-mon-suspect: #c2410c;
-  --fx-mon-fall: #991b1b;
-  --fx-mon-fall-border: #fca5a5;
-
-  /* 骨架部位固定语义色（与 theme_tokens.py 同名同值） */
-  --fx-skel-torso: #e2e8f0;
-  --fx-skel-left: #38bdf8;
-  --fx-skel-right: #fb923c;
-  --fx-skel-head: #c084fc;
-  --fx-skel-joint: #facc15;
-  --fx-skel-weak: #64748b;
-  --fx-skel-alert: #f87171;
-  --fx-skel-box: #22d3ee;
-
-  /* 具名缓动曲线（Easings.net）：easeOutCubic 200ms */
-  --fx-ease: cubic-bezier(0.33, 1, 0.68, 1);
-  --fx-ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
-  --fx-ease-in-out-quad: cubic-bezier(0.45, 0, 0.55, 1);
-  --fx-t-fast: 200ms;
-  --fx-t-mid: 200ms;
-  --fx-fs-metric: 17px;
-}
-</style>
+<title>视频检测 · FallGuard 跌倒检测监看台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231D4ED8'/%3E%3Cpath d='M8 21l4-6 3 3 4-7 5 10' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/console.css">
+<link rel="stylesheet" href="assets/css/views.css">
+<style id="fx-tokens">/* 设计令牌单一来源已收敛至 assets/css/tokens.css（此处保留语义锚点） */</style>
 </head>
-<body class="fx-app">
+<body class="v3-app v3-lock-detect">
 
-<!-- 图标精灵：Lucide Icons（ISC，24px 基准、stroke-width="2"），内联零外链 -->
+<!-- Lucide 内联图标精灵（ISC，24px 基准、stroke-width="2"，零外链） -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="i-overview" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
   <symbol id="i-detect" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
@@ -90,11 +23,9 @@
   <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
-  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
-  <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
@@ -102,391 +33,171 @@
   <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></symbol>
   <symbol id="i-sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></symbol>
-  <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="i-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
-  <symbol id="i-panel-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></symbol>
-  <symbol id="i-panel-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
 </svg>
 
-<div class="fx-shell">
+<div class="v3-shell">
 
-  <!-- ============================ 侧边栏 ============================ -->
-  <aside class="fx-side" id="sidebar" aria-label="主导航">
-    <div class="fx-brand">
-      <div class="fx-brand-mark">FG</div>
-      <div class="fx-brand-text">
-        <b>FallGuard</b>
-        <span>跌倒检测平台 v2.1</span>
-      </div>
-      <button class="fx-side-toggle" id="sidebarToggle" type="button" title="折叠侧边栏" aria-label="折叠侧边栏" aria-expanded="true" data-tip="展开侧边栏">
-        <svg class="fx-ico fx-ico-collapse"><use href="#i-panel-close"/></svg>
-        <svg class="fx-ico fx-ico-expand"><use href="#i-panel-open"/></svg>
-      </button>
+  <!-- ===================== 顶部单行指挥栏（40px） ===================== -->
+  <header class="v3-top">
+    <div class="v3-brand">
+      <div class="v3-brand-mark">FG</div>
+      <b>FallGuard</b>
     </div>
 
-    <nav class="fx-nav" id="nav">
-      <div class="fx-nav-section" role="group" aria-label="监测">
-        <div class="fx-nav-group">监测</div>
-        <button class="fx-nav-item on" type="button" data-p="overview" data-tip="系统总览" aria-label="系统总览">
-          <svg class="fx-ico"><use href="#i-overview"/></svg><span class="fx-nav-label">系统总览</span>
-        </button>
-        <button class="fx-nav-item" type="button" data-p="detect" data-tip="视频检测" aria-label="视频检测">
-          <svg class="fx-ico"><use href="#i-detect"/></svg><span class="fx-nav-label">视频检测</span>
-          <span class="fx-nav-badge" id="navVideoCount">0</span>
-        </button>
-      </div>
-
-      <div class="fx-nav-section" role="group" aria-label="模型">
-        <div class="fx-nav-group">模型</div>
-        <button class="fx-nav-item" type="button" data-p="dataset" data-tip="数据集管理" aria-label="数据集管理">
-          <svg class="fx-ico"><use href="#i-dataset"/></svg><span class="fx-nav-label">数据集管理</span>
-        </button>
-        <button class="fx-nav-item" type="button" data-p="models" data-tip="模型中心" aria-label="模型中心">
-          <svg class="fx-ico"><use href="#i-models"/></svg><span class="fx-nav-label">模型中心</span>
-        </button>
-        <button class="fx-nav-item" type="button" data-p="experiments" data-tip="实验分析" aria-label="实验分析">
-          <svg class="fx-ico"><use href="#i-exp"/></svg><span class="fx-nav-label">实验分析</span>
-        </button>
-      </div>
-
-      <div class="fx-nav-section" role="group" aria-label="系统">
-        <div class="fx-nav-group">系统</div>
-        <button class="fx-nav-item" type="button" data-p="settings" data-tip="系统设置" aria-label="系统设置">
-          <svg class="fx-ico"><use href="#i-settings"/></svg><span class="fx-nav-label">系统设置</span>
-        </button>
-      </div>
+    <nav class="v3-nav" id="nav" aria-label="主导航">
+      <button class="fx-nav-item on" type="button" data-p="detect">
+        <svg class="fx-ico"><use href="#i-detect"/></svg><span>视频检测</span>
+        <span class="fx-nav-badge" id="navVideoCount">0</span>
+      </button>
+      <button class="fx-nav-item" type="button" data-p="overview">
+        <svg class="fx-ico"><use href="#i-overview"/></svg><span>总览墙</span>
+      </button>
+      <span class="v3-nav-sep" aria-hidden="true"></span>
+      <button class="fx-nav-item" type="button" data-p="dataset">
+        <svg class="fx-ico"><use href="#i-dataset"/></svg><span>数据集</span>
+      </button>
+      <button class="fx-nav-item" type="button" data-p="models">
+        <svg class="fx-ico"><use href="#i-models"/></svg><span>模型中心</span>
+      </button>
+      <button class="fx-nav-item" type="button" data-p="experiments">
+        <svg class="fx-ico"><use href="#i-exp"/></svg><span>实验分析</span>
+      </button>
+      <button class="fx-nav-item" type="button" data-p="settings">
+        <svg class="fx-ico"><use href="#i-settings"/></svg><span>系统设置</span>
+      </button>
     </nav>
 
-    <div class="fx-side-foot" id="sideStatus" data-tip="引擎状态探测中 · v2.1.0" aria-label="引擎状态与版本">
-      <div class="fx-side-engines" id="sideEngines">
-        <span class="fx-eng-item" id="engRule" title="规则引擎：就绪"><i class="fx-eng-dot is-ok"></i><span>规则</span></span>
-        <span class="fx-eng-item" id="engMlp" title="MLP：探测中"><i class="fx-eng-dot"></i><span>MLP</span></span>
-        <span class="fx-eng-item" id="engTcn" title="TCN：探测中"><i class="fx-eng-dot"></i><span>TCN</span></span>
-      </div>
-      <div class="fx-side-ver">v2.1.0</div>
-      <i class="fx-eng-dot fx-side-dot-mini is-ok" id="engMiniDot" aria-hidden="true"></i>
+    <div class="v3-top-actions">
+      <button class="fx-btn" type="button" id="scanbtn" title="扫描 videos 目录中未处理视频">
+        <svg class="fx-ico-sm"><use href="#i-refresh"/></svg>扫描
+      </button>
+      <button class="fx-btn is-primary" type="button" id="upbtn" title="上传本地视频并自动识别">
+        <svg class="fx-ico-sm"><use href="#i-upload"/></svg>添加视频
+      </button>
+      <input type="file" id="file" accept="video/*" multiple hidden>
     </div>
-  </aside>
-  <div class="fx-side-scrim" id="sideScrim"></div>
+  </header>
 
-  <!-- ============================ 主区 ============================ -->
-  <div class="fx-main">
-    <header class="fx-top">
-      <div class="fx-top-title">
-        <h1 id="pageTitle">系统总览</h1>
-        <span id="pageSub">运行状态与最近检测记录</span>
-      </div>
+  <!-- ===================== 紧凑上下文标题条（26px） ===================== -->
+  <div class="v3-ctx">
+    <h1 id="pageTitle">视频检测</h1>
+    <span class="v3-ctx-sep" aria-hidden="true"></span>
+    <span id="pageSub">上传视频 · 双画布同步骨架 · 五级判定 / 深度模型推理</span>
+  </div>
 
-      <div class="fx-top-right">
-        <span class="fx-chip" id="topState"><i class="fx-dot"></i><b>连接中</b></span>
-        <span class="fx-chip is-plain is-hide-sm" title="推理设备">
-          <svg class="fx-ico fx-ico-sm"><use href="#i-models"/></svg>CPU
-        </span>
-        <span class="fx-chip is-plain is-hide-sm" id="topModel" title="当前检测算法">
-          <svg class="fx-ico fx-ico-sm"><use href="#i-wave"/></svg><b>规则系统</b>
-        </span>
-        <button class="fx-btn" id="scanbtn" title="处理放在 videos 目录但还没识别的视频">
-          <svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>扫描
-        </button>
-        <button class="fx-btn is-primary" id="upbtn" title="上传本地视频并自动识别">
-          <svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>添加视频
-        </button>
-        <input type="file" id="file" accept="video/*" multiple hidden>
-      </div>
-    </header>
+  <!-- ===================== 满幅暗室工作区 ===================== -->
+  <main class="v3-workspace">
 
-    <div class="fx-content">
+    <!-- ======================== A. 视频检测主舞台（默认首页） ======================== -->
+    <section id="pg-detect" class="fx-page on" data-active="true">
 
-      <!-- ===================== A. 系统总览 ===================== -->
-      <section id="pg-overview" class="fx-page on">
-        <div class="fx-kpis">
-          <div class="fx-kpi is-accent">
-            <div class="fx-kpi-label">系统状态</div>
-            <div class="fx-kpi-value is-text" id="kState">待机</div>
-            <div class="fx-kpi-foot" id="kStateFoot">服务未探测</div>
-          </div>
-          <div class="fx-kpi">
-            <div class="fx-kpi-label">累计处理视频</div>
-            <div class="fx-kpi-value"><span id="kVideoCount">0</span><small>段</small></div>
-            <div class="fx-kpi-foot" id="kVideoFoot">—</div>
-          </div>
-          <div class="fx-kpi">
-            <div class="fx-kpi-label">规则系统检出跌倒</div>
-            <div class="fx-kpi-value"><span id="kEvents">0</span><small>次</small></div>
-            <div class="fx-kpi-foot" id="kEventsFoot">—</div>
-          </div>
-          <div class="fx-kpi">
-            <div class="fx-kpi-label">当前模型</div>
-            <div class="fx-kpi-value is-text" id="kModel">规则系统</div>
-            <div class="fx-kpi-foot" id="kModelFoot">无可学习参数</div>
-          </div>
-          <div class="fx-kpi">
-            <div class="fx-kpi-label">平均处理帧率</div>
-            <div class="fx-kpi-value"><span id="kFps">—</span><small>fps</small></div>
-            <div class="fx-kpi-foot" id="kFpsFoot">近期完成作业均值</div>
-          </div>
-          <div class="fx-kpi">
-            <div class="fx-kpi-label">单窗推理耗时</div>
-            <div class="fx-kpi-value is-text" id="kProc">—</div>
-            <div class="fx-kpi-foot" id="kProcFoot">当前视频</div>
+      <!-- 左栏：常驻素材胶片带（208px，窄屏自动退化为顶部下拉） -->
+      <aside class="v3-media-rail v3-pane-anim" aria-label="素材队列">
+        <div class="v3-media-head">
+          <span class="v3-media-title">
+            <svg class="fx-ico-sm"><use href="#i-dataset"/></svg>素材库
+            <span class="v3-media-count" id="libCount">0</span>
+          </span>
+          <button class="fx-btn fx-btn-sm" type="button" id="libUpload" title="上传视频">
+            <svg class="fx-ico-sm"><use href="#i-upload"/></svg>上传
+          </button>
+        </div>
+
+        <div class="v3-pick" id="libPick">
+          <button class="v3-pick-btn" type="button" id="libTrigger" aria-haspopup="listbox" aria-expanded="false">
+            <span class="v3-pick-thumb" id="libCurThumb"></span>
+            <span class="v3-pick-main">
+              <span class="v3-pick-name" id="libCurName">选择视频</span>
+              <span class="v3-pick-meta" id="libCurMeta">点击展开列表</span>
+            </span>
+            <svg class="fx-ico-sm"><use href="#i-right"/></svg>
+          </button>
+          <div class="v3-pick-pop" id="libPop" role="listbox" aria-label="视频列表">
+            <div class="v3-videolist" id="tabs"></div>
           </div>
         </div>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-detect"/></svg>最近处理的视频</div>
-            <div class="fx-card-tools">
-              <button class="fx-btn fx-btn-sm" id="ovRefresh">
-                <svg class="fx-ico fx-ico-sm"><use href="#i-refresh"/></svg>刷新
+        <div class="v3-media-note" id="libNote"></div>
+      </aside>
+
+      <!-- 中栏：暗室双画布监视舞台 + 底部同步示波器与日志舱 -->
+      <div class="v3-center">
+        <div class="v3-monitor v3-pane-anim">
+          <div class="v3-mon-bar">
+            <span class="fx-mon-state" id="monState" data-s="idle"><i></i><b>未选择视频</b></span>
+            <span class="v3-mon-name" id="monName">未选择</span>
+            <span class="v3-mon-spec" id="monSpec">—</span>
+            <div class="v3-mon-tools">
+              <div class="fx-seg" id="modes">
+                <button type="button" data-m="feature" class="on">特征特写</button>
+                <button type="button" data-m="sidebyside">分屏对照</button>
+              </div>
+              <button type="button" class="fx-btn fx-btn-sm" id="vfToggle" aria-pressed="true" title="隐藏或展开右侧骨架特征副画面">
+                <svg class="fx-ico-sm"><use href="#i-columns"/></svg><span id="vfToggleText">隐藏骨架</span>
               </button>
             </div>
           </div>
-          <div class="fx-card-body is-flush">
-            <div id="ovVideos"><div class="fx-empty">加载中…</div></div>
-          </div>
-        </div>
 
-        <div class="fx-grid fx-grid-2">
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-alert"/></svg>最近跌倒事件</div>
-              <span class="fx-card-sub">规则系统 · 已通过能量门控</span>
-            </div>
-            <div class="fx-card-body is-flush"><div id="ovEvents"><div class="fx-empty">加载中…</div></div></div>
-          </div>
-
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>模型性能摘要</div>
-              <span class="fx-card-sub">nested 口径 · 验收子集</span>
-            </div>
-            <div class="fx-card-body is-flush"><div id="ovModels"><div class="fx-empty">加载中…</div></div></div>
-          </div>
-        </div>
-
-        <div class="fx-grid fx-grid-2">
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>最近检测记录</div>
-              <span class="fx-card-sub">来自后台任务队列（本次运行）</span>
-            </div>
-            <div class="fx-card-body is-flush">
-              <div class="fx-table-wrap">
-                <table class="fx-table is-compact">
-                  <thead><tr><th>视频</th><th>算法</th><th>状态</th><th class="is-num">耗时</th></tr></thead>
-                  <tbody id="ovJobs"><tr><td colspan="4" class="fx-empty">加载中…</td></tr></tbody>
-                </table>
+          <div class="v3-canvases" id="canvases">
+            <div class="fx-mon-stage v3-stage-main">
+              <span class="v3-stage-tag">主视频</span>
+              <video id="v" muted loop playsinline preload="metadata"></video>
+              <div class="fx-mon-alert" id="monAlert" hidden>
+                <svg class="fx-ico-sm"><use href="#i-alert"/></svg><span id="monAlertText">跌倒</span>
               </div>
+              <div class="fx-mon-load" id="monLoad" hidden><i></i><span>正在载入视频</span></div>
+              <div class="fx-mon-empty" id="videoEmpty">
+                <svg class="fx-ico"><use href="#i-detect"/></svg>
+                <b>尚未选择视频</b>
+                <span>从左侧素材队列选择，或拖入本地视频文件</span>
+              </div>
+            </div>
+
+            <div class="fx-mon-stage v3-stage-vf">
+              <span class="v3-stage-tag">骨骼特征视图</span>
+              <video id="vf" muted loop playsinline preload="auto"></video>
+              <div class="fx-mon-empty" id="vfEmpty">该视频没有生成特征视图</div>
             </div>
           </div>
 
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-settings"/></svg>系统运行信息</div>
-              <span class="fx-card-sub" id="ovSysTime">—</span>
-            </div>
-            <div class="fx-card-body"><div id="ovSys">加载中…</div></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===================== B. 视频检测工作台 ===================== -->
-      <section id="pg-detect" class="fx-page">
-        <!-- 素材选择条：放在检测页最上方，进页面第一眼就能切换视频 -->
-        <div class="fx-libbar">
-          <div class="fx-videopick" id="libPick">
-            <button class="fx-pick-btn" id="libTrigger" aria-haspopup="listbox" aria-expanded="false">
-              <span class="fx-pick-thumb" id="libCurThumb"></span>
-              <span class="fx-pick-main">
-                <span class="fx-pick-name" id="libCurName">选择视频</span>
-                <span class="fx-pick-meta" id="libCurMeta">点击展开视频列表</span>
-              </span>
-              <svg class="fx-ico fx-ico-sm fx-pick-caret"><use href="#i-right"/></svg>
-            </button>
-            <div class="fx-pick-pop" id="libPop" role="listbox" aria-label="视频列表">
-              <div class="fx-videolist" id="tabs"></div>
-            </div>
-          </div>
-          <div class="fx-libbar-note" id="libNote"></div>
-          <div class="fx-libbar-actions">
-            <span class="fx-chip is-hide-sm" title="视频库总段数">
-              <svg class="fx-ico fx-ico-sm"><use href="#i-dataset"/></svg><b id="libCount">0</b> 段
-            </span>
-            <button class="fx-btn fx-btn-sm" id="libUpload" title="上传视频">
-              <svg class="fx-ico fx-ico-sm"><use href="#i-upload"/></svg>上传
-            </button>
-          </div>
-        </div>
-
-        <div class="fx-detect">
-
-          <div class="fx-stack">
-            <!-- 主监控工作站：状态条 / 画布 / 控制栏三段。视频是视觉中心，
-                 所有控件都在画面之外，画面上只留一个跌倒报警叠层。 -->
-            <div class="fx-mon">
-              <!-- 状态条：状态点 + 文件名 + 规格，视图切换器靠右 -->
-              <div class="fx-mon-bar">
-                <span class="fx-mon-state" id="monState" data-s="idle"><i></i><b>未选择视频</b></span>
-                <span class="fx-mon-name" id="monName">未选择</span>
-                <span class="fx-mon-spec" id="monSpec">—</span>
-                <div class="fx-seg is-dark" id="modes">
-                  <button data-m="feature" class="on">特征特写</button>
-                  <button data-m="sidebyside">分屏对照</button>
-                </div>
-              </div>
-
-              <!-- 画布：三层叠放，z-index 由低到高是空态 < 加载态 < 报警叠层 -->
-              <div class="fx-mon-stage">
-                <video id="v" muted loop playsinline preload="metadata"></video>
-                <div class="fx-mon-alert" id="monAlert" hidden>
-                  <svg class="fx-ico fx-ico-sm"><use href="#i-alert"/></svg><span id="monAlertText">跌倒</span>
-                </div>
-                <div class="fx-mon-load" id="monLoad" hidden><i></i><span>正在载入视频</span></div>
-                <div class="fx-mon-empty" id="videoEmpty">
-                  <svg class="fx-ico"><use href="#i-detect"/></svg>
-                  <b>尚未选择视频</b>
-                  <span>从上方下拉选择素材，或直接把视频文件拖入窗口</span>
-                </div>
-              </div>
-
-              <!-- 控制栏：主操作（播放）> 次操作（事件跳转）> 时间读数，时间轴独占一行 -->
-              <div class="fx-mon-ctrl">
-                <div class="fx-mon-ctrl-top">
-                  <button class="fx-btn fx-btn-sm is-mon-primary" id="playPause" title="播放 / 暂停">
-                    <svg class="fx-ico fx-ico-sm"><use href="#i-play"/></svg><span id="playPauseText">播放</span>
-                  </button>
-                  <button class="fx-icon-btn fx-icon-btn-sm is-mon" id="prevEv" title="上一个事件" aria-label="上一个事件">
-                    <svg class="fx-ico fx-ico-sm"><use href="#i-prev"/></svg>
-                  </button>
-                  <button class="fx-icon-btn fx-icon-btn-sm is-mon" id="nextEv" title="下一个事件" aria-label="下一个事件">
-                    <svg class="fx-ico fx-ico-sm"><use href="#i-next"/></svg>
-                  </button>
-                  <span class="fx-mon-clock"><b id="monT">0.00</b> s<span class="fx-mon-clock-sep">/</span><span id="dur">—</span></span>
-                </div>
-                <div class="fx-timeline" id="tl"><div class="fx-playhead" id="ph" style="left:0"></div></div>
-                <div class="fx-mon-foot">
-                  <div class="fx-legend">
-                    <span><i class="is-ok"></i>站立/行走</span>
-                    <span><i class="is-idle"></i>静止</span>
-                    <span><i class="is-warn"></i>倾斜</span>
-                    <span><i class="is-suspect"></i>下坠</span>
-                    <span><i class="is-fall"></i>倒地</span>
-                    <span><i class="is-mark"></i>跌倒事件</span>
-                  </div>
-                  <span class="fx-mon-meta" id="meta"></span>
-                  <span class="fx-mon-meta" id="tlHint">—</span>
-                </div>
+          <div class="v3-transport">
+            <div class="v3-ctrl-row">
+              <button class="fx-btn fx-btn-sm is-primary" type="button" id="playPause" title="播放 / 暂停（Space）">
+                <svg class="fx-ico-sm"><use href="#i-play"/></svg><span id="playPauseText">播放</span>
+              </button>
+              <button class="fx-icon-btn" type="button" id="prevEv" title="上一个报警事件（[）" aria-label="上一个事件">
+                <svg class="fx-ico-sm"><use href="#i-prev"/></svg>
+              </button>
+              <button class="fx-icon-btn" type="button" id="nextEv" title="下一个报警事件（]）" aria-label="下一个事件">
+                <svg class="fx-ico-sm"><use href="#i-next"/></svg>
+              </button>
+              <span class="v3-clock"><b id="monT">0.00</b> s / <span id="dur">—</span></span>
+              <div class="v3-meta-right">
+                <span id="meta"></span>
+                <span id="tlHint">—</span>
               </div>
             </div>
 
-            <!-- 特征视图：同一套外壳，只用 is-compact 压低高度，不抢主画面 -->
-            <div class="fx-mon">
-              <div class="fx-mon-bar">
-                <span class="fx-mon-title"><svg class="fx-ico fx-ico-sm"><use href="#i-photo"/></svg>骨骼特征视图</span>
-                <span class="fx-mon-spec">逐帧同步 · 蓝点=骨架 · 黄框=前景 · 暖色=运动</span>
-              </div>
-              <div class="fx-mon-stage is-compact">
-                <video id="vf" muted loop playsinline preload="auto"></video>
-                <div class="fx-mon-empty" id="vfEmpty">该视频没有生成特征视图</div>
-              </div>
-            </div>
-          </div>
+            <div class="fx-timeline" id="tl"><div class="fx-playhead" id="ph" style="left:0"></div></div>
 
-          <div class="fx-detect-side">
-            <!-- 结论优先：这是监控台，先看到当前判定、关键指标与事件列表，
-                 算法切换器作为控制项放在其后。 -->
-            <div class="fx-card">
-              <div class="fx-card-head">
-                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>实时状态</div>
-                <span class="fx-card-sub" id="stSource">规则系统</span>
-              </div>
-              <div class="fx-live">
-                <div class="fx-live-state" id="st">—</div>
-                <div class="fx-live-clock"><b><span id="tnow">0.00</span> s</b><span id="tnowLabel">当前时刻</span></div>
-              </div>
-              <div id="badge"></div>
-              <div class="fx-card-body" style="padding-top:10px">
-                <div class="fx-metric" id="m-asp">
-                  <div class="fx-metric-head"><span class="fx-metric-name">人体框宽高比</span><span class="fx-metric-val" id="vasp">—</span></div>
-                  <div class="fx-metric-bar"><i id="basp"></i></div>
-                </div>
-                <div class="fx-metric" id="m-hip">
-                  <div class="fx-metric-head"><span class="fx-metric-name">髋部高度（越大越低）</span><span class="fx-metric-val" id="vhip">—</span></div>
-                  <div class="fx-metric-bar"><i id="bhip"></i></div>
-                </div>
-                <div class="fx-metric" id="m-ang">
-                  <div class="fx-metric-head"><span class="fx-metric-name">躯干与竖直夹角</span><span class="fx-metric-val" id="vang">—</span></div>
-                  <div class="fx-metric-bar"><i id="bang"></i></div>
-                </div>
-                <div class="fx-metric" id="m-en">
-                  <div class="fx-metric-head"><span class="fx-metric-name">帧差运动能量</span><span class="fx-metric-val" id="ven">—</span></div>
-                  <div class="fx-metric-bar"><i id="ben"></i></div>
-                </div>
-
-                <div class="fx-row-between" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--fx-line)">
-                  <span class="fx-metric-name">检出跌倒</span>
-                  <span><b class="fx-num" id="cnt" style="font-size:var(--fx-fs-metric)">0</b> <span class="fx-muted fx-hint">次</span></span>
-                </div>
-                <div class="fx-evlist" id="evlist" style="margin-top:8px"></div>
-              </div>
-            </div>
-
-            <div class="fx-card" id="modecard">
-              <div class="fx-card-head">
-                <div class="fx-card-title"><svg class="fx-ico"><use href="#i-wave"/></svg>检测算法</div>
-                <span class="fx-card-sub" id="modeBadge">—</span>
-              </div>
-              <div class="fx-card-body">
-                <div class="fx-seg is-block is-lg" id="modesel">
-                  <button data-mode="rule" class="on" aria-pressed="true">规则系统</button>
-                  <button data-mode="mlp" aria-pressed="false">MLP</button>
-                  <button data-mode="tcn" aria-pressed="false">TCN</button>
-                </div>
-                <div class="fx-hint" id="modestate" style="margin-top:10px;line-height:1.75">—</div>
-
-                <div class="fx-probs" id="probs" style="margin-top:12px">
-                  <div class="fx-prob" data-k="normal">
-                    <span class="fx-prob-name"><i style="background:var(--fx-ok)"></i>正常活动</span>
-                    <span class="fx-prob-bar"><i id="pn" style="background:var(--fx-ok)"></i></span>
-                    <span class="fx-prob-val" id="pnv">—</span>
-                  </div>
-                  <div class="fx-prob" data-k="lying">
-                    <span class="fx-prob-name"><i style="background:var(--fx-warn)"></i>主动躺下</span>
-                    <span class="fx-prob-bar"><i id="pl" style="background:var(--fx-warn)"></i></span>
-                    <span class="fx-prob-val" id="plv">—</span>
-                  </div>
-                  <div class="fx-prob" data-k="fall">
-                    <span class="fx-prob-name"><i style="background:var(--fx-fall)"></i>跌倒</span>
-                    <span class="fx-prob-bar"><i id="pf" style="background:var(--fx-fall)"></i></span>
-                    <span class="fx-prob-val" id="pfv">—</span>
-                  </div>
-                </div>
-                <div class="fx-hint fx-probs-off" id="probsOff">
-                  规则系统为确定性判定，不输出概率分布；切换到 MLP 或 TCN 后显示。
-                </div>
-                <div class="fx-hint fx-mono" id="mtime" style="margin-top:8px">—</div>
-                <div id="mwarn"></div>
-                <div id="jobPanel" class="fx-hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--fx-line)">
-                  <div class="fx-row-between" style="font-size:var(--fx-fs-xs)">
-                    <span id="jobStage">处理中…</span>
-                    <span class="fx-mono" id="jobPct">0%</span>
-                  </div>
-                  <div class="fx-bar" style="margin-top:5px"><i id="jobBar"></i></div>
-                  <div class="fx-hint" id="jobMsg" style="margin-top:5px"></div>
-                </div>
-              </div>
+            <div class="fx-legend">
+              <span><i class="is-ok"></i>站立/行走</span>
+              <span><i class="is-idle"></i>静止</span>
+              <span><i class="is-warn"></i>倾斜</span>
+              <span><i class="is-suspect"></i>下坠</span>
+              <span><i class="is-fall"></i>倒地</span>
+              <span><i class="is-mark"></i>跌倒事件</span>
             </div>
           </div>
         </div>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>逐帧指标曲线</div>
-            <span class="fx-card-sub">横轴时间(s) · 竖线=跌倒事件 · 鼠标悬停读数 · 白色游标跟随播放</span>
-          </div>
-          <div class="fx-card-body">
+        <!-- 底部同步示波器与动作事件日志舱 -->
+        <div class="v3-deck v3-pane-anim">
+          <div class="v3-scopes">
             <div class="fx-charts" id="charts">
               <div class="fx-chart" id="ch-asp">
                 <div class="fx-chart-head">
@@ -497,60 +208,49 @@
               </div>
               <div class="fx-chart" id="ch-hip">
                 <div class="fx-chart-head">
-                  <span class="fx-chart-title">髋部高度</span><span class="fx-chart-unit">归一化 0~1（越大越低）</span>
+                  <span class="fx-chart-title">髋部高度</span><span class="fx-chart-unit">0~1</span>
                   <span class="fx-chart-peak" id="l2">—</span>
                 </div>
                 <div class="fx-chart-plot" data-key="hip" data-unit="" data-max="1" data-thr="" data-digits="3"></div>
               </div>
               <div class="fx-chart" id="ch-ang">
                 <div class="fx-chart-head">
-                  <span class="fx-chart-title">躯干与竖直夹角</span><span class="fx-chart-unit">度(°)</span>
+                  <span class="fx-chart-title">躯干竖直夹角</span><span class="fx-chart-unit">°</span>
                   <span class="fx-chart-peak" id="l3">—</span>
                 </div>
                 <div class="fx-chart-plot" data-key="ang" data-unit="°" data-max="90" data-thr="" data-digits="1"></div>
               </div>
               <div class="fx-chart" id="ch-en">
                 <div class="fx-chart-head">
-                  <span class="fx-chart-title">帧差运动能量</span><span class="fx-chart-unit">相对基线比值</span>
+                  <span class="fx-chart-title">帧差运动能量</span><span class="fx-chart-unit">相对基线</span>
                   <span class="fx-chart-peak" id="l4">—</span>
                 </div>
                 <div class="fx-chart-plot" data-key="energy" data-unit="" data-thr="0.5" data-digits="2"></div>
               </div>
             </div>
-            <div class="fx-legend" style="margin-top:10px">
-              <span><i style="background:var(--fx-brand)"></i>逐帧指标</span>
-              <span><i style="background:var(--fx-warn)"></i>判定阈值（虚线）</span>
-              <span><i style="background:var(--fx-fall);width:2px;height:11px"></i>跌倒事件时刻</span>
-            </div>
-          </div>
-        </div>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-wave"/></svg>三分类概率曲线</div>
-            <span class="fx-card-sub" id="probSub">切换到 MLP 或 TCN 后显示真实推理概率</span>
-          </div>
-          <div class="fx-card-body">
+            <div class="v3-pane-head">
+              <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-wave"/></svg>三分类概率曲线</span>
+              <span class="v3-pane-sub" id="probSub">切换到 MLP 或 TCN 后显示真实推理概率</span>
+            </div>
             <div class="fx-chart fx-probchart" id="dlcurvebox">
-              <div class="fx-empty" style="padding:18px">规则系统为确定性判定，不输出概率分布</div>
+              <div class="fx-empty">规则系统为确定性判定，不输出概率分布</div>
             </div>
           </div>
-        </div>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-clock"/></svg>动作事件日志</div>
-            <span class="fx-card-sub">点击任意行可跳转到该时刻</span>
-          </div>
-          <div class="fx-card-body is-flush">
-            <div class="fx-table-wrap is-scroll" style="max-height:340px">
-              <table class="fx-table">
+          <div class="v3-log-pane">
+            <div class="v3-pane-head">
+              <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-clock"/></svg>动作事件日志</span>
+              <span class="v3-pane-sub">点击行跳转</span>
+            </div>
+            <div class="fx-table-wrap">
+              <table class="fx-table is-compact">
                 <thead>
                   <tr>
-                    <th style="width:92px">时间戳</th>
-                    <th style="width:120px">动作</th>
-                    <th>判定依据</th>
-                    <th style="width:96px">触发路线</th>
+                    <th style="width:62px">时刻</th>
+                    <th style="width:68px">动作</th>
+                    <th>依据</th>
+                    <th style="width:48px">路线</th>
                   </tr>
                 </thead>
                 <tbody id="log">
@@ -560,277 +260,427 @@
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      <!-- ===================== C. 数据集管理 ===================== -->
-      <section id="pg-dataset" class="fx-page">
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-dataset"/></svg>验收数据集</div>
-            <span class="fx-card-sub" id="dsSub">10 段视频 · 1841 帧逐帧指标</span>
-            <div class="fx-card-tools">
-              <div class="fx-btn-group">
-                <a class="fx-btn fx-btn-sm" id="dlXlsx" href="#" download>
-                  <svg class="fx-ico fx-ico-sm"><use href="#i-sheet"/></svg>Excel
-                </a>
-                <a class="fx-btn fx-btn-sm" id="dlFrames" href="#" download>
-                  <svg class="fx-ico fx-ico-sm"><use href="#i-download"/></svg>逐帧 CSV
-                </a>
-                <a class="fx-btn fx-btn-sm" id="dlSummary" href="#" download>
-                  <svg class="fx-ico fx-ico-sm"><use href="#i-download"/></svg>汇总 CSV
-                </a>
+      <!-- 右栏：L1-L4 诊断与三引擎控制舱（332px） -->
+      <aside class="v3-diag-rail v3-pane-anim" aria-label="判定与引擎控制">
+        <!-- L1 实时判定头 -->
+        <div class="v3-diag-sec">
+          <div class="fx-row-between" style="margin-bottom:4px">
+            <span class="v3-pane-title">L1 实时判定</span>
+            <span class="fx-hint" id="stSource">规则系统</span>
+          </div>
+          <div class="v3-verdict-row">
+            <div class="fx-live-state" id="st">—</div>
+            <div class="v3-live-clock"><b id="tnow">0.00</b><span id="tnowLabel">当前时刻(s)</span></div>
+          </div>
+          <div id="badge"></div>
+        </div>
+
+        <!-- L2 三引擎快览行 + 切换器 + 概率条 -->
+        <div class="v3-diag-sec" id="modecard">
+          <div class="fx-row-between" style="margin-bottom:6px">
+            <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-wave"/></svg>L2 检测引擎</span>
+            <span class="fx-badge is-line" id="modeBadge">—</span>
+          </div>
+
+          <div class="v3-eng-quick" id="engineQuick" aria-label="三引擎快览"></div>
+
+          <div class="fx-seg is-block" id="modesel">
+            <button type="button" data-mode="rule" class="on" aria-pressed="true">规则系统</button>
+            <button type="button" data-mode="mlp" aria-pressed="false">MLP</button>
+            <button type="button" data-mode="tcn" aria-pressed="false">TCN</button>
+          </div>
+          <div class="fx-hint" id="modestate" style="margin-top:8px">—</div>
+
+          <div class="fx-probs" id="probs" style="margin-top:8px">
+            <div class="fx-prob" data-k="normal">
+              <span class="fx-prob-name"><i style="background:var(--fx-ok)"></i>正常活动</span>
+              <span class="fx-prob-bar"><i id="pn" style="background:var(--fx-ok)"></i></span>
+              <span class="fx-prob-val" id="pnv">—</span>
+            </div>
+            <div class="fx-prob" data-k="lying">
+              <span class="fx-prob-name"><i style="background:var(--fx-warn)"></i>主动躺下</span>
+              <span class="fx-prob-bar"><i id="pl" style="background:var(--fx-warn)"></i></span>
+              <span class="fx-prob-val" id="plv">—</span>
+            </div>
+            <div class="fx-prob" data-k="fall">
+              <span class="fx-prob-name"><i style="background:var(--fx-fall)"></i>跌倒</span>
+              <span class="fx-prob-bar"><i id="pf" style="background:var(--fx-fall)"></i></span>
+              <span class="fx-prob-val" id="pfv">—</span>
+            </div>
+          </div>
+          <div class="fx-probs-off" id="probsOff">规则系统为确定性判定，不输出概率分布；切换到 MLP 或 TCN 后显示。</div>
+          <div class="fx-hint fx-mono" id="mtime" style="margin-top:6px">—</div>
+          <div id="mwarn"></div>
+          <div id="jobPanel" class="v3-job-panel fx-hidden">
+            <div class="fx-row-between" style="font-size:11px;margin-bottom:4px">
+              <span id="jobStage">处理中…</span>
+              <span class="fx-mono" id="jobPct">0%</span>
+            </div>
+            <div class="fx-bar"><i id="jobBar"></i></div>
+            <div class="fx-hint" id="jobMsg" style="margin-top:4px"></div>
+          </div>
+        </div>
+
+        <!-- L3 报警事件列表 -->
+        <div class="v3-diag-sec">
+          <div class="fx-row-between">
+            <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-alert"/></svg>L3 报警事件</span>
+            <span class="fx-hint"><b class="fx-mono" id="cnt">0</b> 次</span>
+          </div>
+          <div class="fx-evlist" id="evlist"></div>
+        </div>
+
+        <!-- L4 四维瞬时骨架指标 -->
+        <div class="v3-diag-sec">
+          <div class="v3-pane-title" style="margin-bottom:6px">L4 瞬时特征读数</div>
+          <div class="fx-metric" id="m-asp">
+            <div class="fx-metric-head"><span class="fx-metric-name">人体框宽高比</span><span class="fx-metric-val" id="vasp">—</span></div>
+            <div class="fx-metric-bar"><i id="basp"></i></div>
+          </div>
+          <div class="fx-metric" id="m-hip">
+            <div class="fx-metric-head"><span class="fx-metric-name">髋部高度（越大越低）</span><span class="fx-metric-val" id="vhip">—</span></div>
+            <div class="fx-metric-bar"><i id="bhip"></i></div>
+          </div>
+          <div class="fx-metric" id="m-ang">
+            <div class="fx-metric-head"><span class="fx-metric-name">躯干与竖直夹角</span><span class="fx-metric-val" id="vang">—</span></div>
+            <div class="fx-metric-bar"><i id="bang"></i></div>
+          </div>
+          <div class="fx-metric" id="m-en">
+            <div class="fx-metric-head"><span class="fx-metric-name">帧差运动能量</span><span class="fx-metric-val" id="ven">—</span></div>
+            <div class="fx-metric-bar"><i id="ben"></i></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ======================== B. 总览监视墙 ======================== -->
+    <section id="pg-overview" class="fx-page">
+      <div class="v3-ruler v3-pane-anim">
+        <div class="v3-ruler-cell is-accent">
+          <div class="v3-ruler-label">系统状态</div>
+          <div class="v3-ruler-val is-text" id="kState">待机</div>
+          <div class="v3-ruler-foot" id="kStateFoot">服务未探测</div>
+        </div>
+        <div class="v3-ruler-cell">
+          <div class="v3-ruler-label">累计处理视频</div>
+          <div class="v3-ruler-val"><span id="kVideoCount">0</span><small>段</small></div>
+          <div class="v3-ruler-foot" id="kVideoFoot">—</div>
+        </div>
+        <div class="v3-ruler-cell">
+          <div class="v3-ruler-label">规则系统检出跌倒</div>
+          <div class="v3-ruler-val"><span id="kEvents">0</span><small>次</small></div>
+          <div class="v3-ruler-foot" id="kEventsFoot">—</div>
+        </div>
+        <div class="v3-ruler-cell">
+          <div class="v3-ruler-label">当前模型</div>
+          <div class="v3-ruler-val is-text" id="kModel">规则系统</div>
+          <div class="v3-ruler-foot" id="kModelFoot">无可学习参数</div>
+        </div>
+        <div class="v3-ruler-cell">
+          <div class="v3-ruler-label">平均处理帧率</div>
+          <div class="v3-ruler-val"><span id="kFps">—</span><small>fps</small></div>
+          <div class="v3-ruler-foot" id="kFpsFoot">近期完成作业均值</div>
+        </div>
+        <div class="v3-ruler-cell">
+          <div class="v3-ruler-label">单窗推理耗时</div>
+          <div class="v3-ruler-val is-text" id="kProc">—</div>
+          <div class="v3-ruler-foot" id="kProcFoot">当前视频</div>
+        </div>
+      </div>
+
+      <div class="v3-ov-split">
+        <div class="v3-ov-main v3-pane-anim">
+          <div class="v3-ov-wall">
+            <div class="v3-pane-head">
+              <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-detect"/></svg>暗室监视缩略墙</span>
+              <button class="fx-btn fx-btn-sm" type="button" id="ovRefresh">
+                <svg class="fx-ico-sm"><use href="#i-refresh"/></svg>刷新
+              </button>
+            </div>
+            <div id="ovVideos"><div class="fx-empty">加载中…</div></div>
+          </div>
+
+          <div class="v3-ov-sub">
+            <div>
+              <div class="v3-pane-head">
+                <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-exp"/></svg>模型离线摘要</span>
+                <span class="v3-pane-sub">nested 口径 · 验收子集</span>
               </div>
+              <div id="ovModels"><div class="fx-empty">加载中…</div></div>
             </div>
-          </div>
-          <div class="fx-filter-bar">
-            <div class="fx-field" style="width:180px">
-              <input class="fx-input is-search" id="dsSearch" placeholder="按序列名搜索…">
-            </div>
-            <div class="fx-field" style="width:180px">
-              <select class="fx-select" id="dsClass">
-                <option value="">全部类别</option>
-                <option value="跌倒">跌倒</option>
-                <option value="日常活动">日常活动</option>
-              </select>
-            </div>
-            <span class="fx-hint" id="dsCount">—</span>
-          </div>
-          <div class="fx-card-body is-flush">
-            <div class="fx-table-wrap">
-              <table class="fx-table">
-                <thead>
-                  <tr>
-                    <th style="width:64px">编号</th>
-                    <th style="width:150px">序列名</th>
-                    <th style="width:170px">类别</th>
-                    <th class="is-num" style="width:64px">折号</th>
-                    <th class="is-num" style="width:70px">帧数</th>
-                    <th class="is-num" style="width:84px">时长(s)</th>
-                    <th class="is-num" style="width:84px">FPS</th>
-                    <th class="is-num" style="width:96px">姿态检出率</th>
-                    <th>入模帧（正常/跌倒/躺下）</th>
-                    <th style="width:74px">标签</th>
-                  </tr>
-                </thead>
-                <tbody id="dsTable"><tr><td colspan="10" class="fx-empty">加载中…</td></tr></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="fx-card-foot">
-            标签来源：URFD 官方逐帧 CSV（-1 跌倒前 / 0 倒地过程 / 1 倒地后），无标注帧不参与训练，未用模型预测替代。
-          </div>
-        </div>
-
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-sheet"/></svg>逐帧指标数据</div>
-            <span class="fx-card-sub" id="frSub">—</span>
-            <div class="fx-card-tools">
-              <select class="fx-select" id="frVideo" style="width:170px"><option value="">全部视频</option></select>
-              <select class="fx-select" id="frPageSize" style="width:96px">
-                <option value="50">50 行/页</option>
-                <option value="100">100 行/页</option>
-                <option value="200">200 行/页</option>
-              </select>
-            </div>
-          </div>
-          <div class="fx-card-body is-flush">
-            <div class="fx-table-wrap is-scroll" style="max-height:560px">
-              <table class="fx-table is-compact is-dense">
-                <thead id="frHead"></thead>
-                <tbody id="frTable"><tr><td class="fx-empty">加载中…</td></tr></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="fx-pager" id="frPager"></div>
-        </div>
-      </section>
-
-      <!-- ===================== D. 模型中心 ===================== -->
-      <section id="pg-models" class="fx-page">
-        <div class="fx-note">
-          <svg class="fx-ico"><use href="#i-alert"/></svg>
-          <div>
-            本页「实验指标」来自离线交叉验证（历史实验），「实时反应」来自当前视频的真实前向推理，
-            两者不是同一件事。权重状态读自 <code>dl/registry.py</code>，缺失时页面会明确标注，
-            不会用假数据顶替。
-          </div>
-        </div>
-
-        <div class="fx-grid fx-grid-3 is-fill" id="modelCards">
-          <div class="fx-card"><div class="fx-card-body"><div class="fx-empty">加载中…</div></div></div>
-        </div>
-
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>模型性能对比</div>
-            <span class="fx-card-sub">同一数据、同一折划分、同一标签口径</span>
-          </div>
-          <div class="fx-card-body is-flush">
-            <div class="fx-table-wrap">
-              <table class="fx-table">
-                <thead>
-                  <tr>
-                    <th>模型</th><th>结构</th><th class="is-num">输入维度</th><th class="is-num">参数量</th>
-                    <th class="is-num">Macro-F1</th><th class="is-num">95% CI</th>
-                    <th class="is-num">跌倒召回</th><th class="is-num">躺下→跌倒</th>
-                    <th class="is-num">单窗耗时</th><th>权重状态</th>
-                  </tr>
-                </thead>
-                <tbody id="modelTable"><tr><td colspan="10" class="fx-empty">加载中…</td></tr></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="fx-card-foot">
-            输入维度 235 = 7 通道（x/y/可见度/速度/相对髋坐标）× 33 关键点 + 4 全局量；与 Excel 的 26 列逐帧汇总不是同一物。
-          </div>
-        </div>
-      </section>
-
-      <!-- ===================== E. 实验分析 ===================== -->
-      <section id="pg-experiments" class="fx-page">
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-exp"/></svg>窗口级 Macro-F1 对比</div>
-            <div class="fx-card-tools">
-              <div class="fx-tabs is-seg" id="expTabs">
-                <button class="fx-tab on" data-subset="验收子集 10 段">验收子集（10 段）</button>
-                <button class="fx-tab" data-subset="URFD 全量 70 段">URFD 全量（70 段）</button>
+            <div>
+              <div class="v3-pane-head">
+                <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-clock"/></svg>后台任务流</span>
+                <span class="v3-pane-sub">本次运行</span>
               </div>
-            </div>
-          </div>
-          <div class="fx-card-body">
-            <div class="fx-bars" id="expBars"><div class="fx-empty">加载中…</div></div>
-            <div class="fx-legend" style="margin-top:12px">
-              <span><i style="background:var(--fx-brand)"></i>nested（可信）</span>
-              <span><i style="background:var(--fx-line-3)"></i>outer（历史，偏乐观）</span>
-              <span>横线为按序列 bootstrap 的 95% 置信区间</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="fx-grid fx-grid-2">
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title">混淆矩阵</div>
-              <span class="fx-card-sub" id="cmSub">行=真实 · 列=预测</span>
-            </div>
-            <div class="fx-card-body" id="expCM"><div class="fx-empty">加载中…</div></div>
-          </div>
-
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title">事件级指标</div>
-              <span class="fx-card-sub">与规则系统同口径</span>
-            </div>
-            <div class="fx-card-body is-flush">
               <div class="fx-table-wrap">
                 <table class="fx-table is-compact">
-                  <thead>
-                    <tr><th>方案</th><th class="is-num">检出</th><th class="is-num">误报事件</th>
-                        <th class="is-num">延迟中位</th><th>口径</th></tr>
-                  </thead>
-                  <tbody id="expEvents"><tr><td colspan="5" class="fx-empty">加载中…</td></tr></tbody>
+                  <thead><tr><th>视频</th><th>算法</th><th>状态</th><th class="is-num">耗时</th></tr></thead>
+                  <tbody id="ovJobs"><tr><td colspan="4" class="fx-empty">加载中…</td></tr></tbody>
                 </table>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title">实验档案</div>
-            <span class="fx-card-sub" id="expMeta">—</span>
-          </div>
-          <div class="fx-card-body is-flush">
-            <div class="fx-table-wrap is-scroll">
-              <table class="fx-table is-compact">
-                <thead>
-                  <tr>
-                    <th>子集</th><th>模型</th><th>口径</th><th class="is-num">窗数</th><th class="is-num">窗长</th>
-                    <th class="is-num">Macro-F1</th><th class="is-num">跌倒 P / R</th>
-                    <th class="is-num">躺下误判</th><th class="is-num">参数</th>
-                  </tr>
-                </thead>
-                <tbody id="expTable"><tr><td colspan="9" class="fx-empty">加载中…</td></tr></tbody>
-              </table>
+        <div class="v3-ov-side v3-pane-anim">
+          <div class="v3-ov-events">
+            <div class="v3-pane-head">
+              <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-alert"/></svg>报警事件时间流</span>
+              <span class="v3-pane-sub">规则系统 · 已过门控</span>
             </div>
+            <div id="ovEvents"><div class="fx-empty">加载中…</div></div>
           </div>
-          <div class="fx-card-foot" id="expFoot">
-            每条记录均取自真实 <code>metrics.json</code>，带 <code>cv</code> 字段区分口径。
+
+          <div>
+            <div class="v3-pane-head">
+              <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-settings"/></svg>系统运行快照</span>
+              <span class="v3-pane-sub" id="ovSysTime">—</span>
+            </div>
+            <div class="v3-ov-sys-body" id="ovSys">加载中…</div>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- ===================== F. 系统设置 ===================== -->
-      <section id="pg-settings" class="fx-page">
-        <div class="fx-grid fx-grid-2">
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-models"/></svg>运行环境</div>
-            </div>
-            <div class="fx-card-body"><dl class="fx-dl" id="sysEnv"><div class="fx-empty">加载中…</div></dl></div>
+    <!-- ======================== C. 数据集主从浏览器 ======================== -->
+    <section id="pg-dataset" class="fx-page">
+      <div class="v3-toolbar v3-pane-anim">
+        <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-dataset"/></svg>验收数据集</span>
+        <span class="v3-pane-sub" id="dsSub">10 段视频 · 1841 帧逐帧指标</span>
+        <input class="fx-input" id="dsSearch" placeholder="按序列名搜索…" style="width:168px">
+        <select class="fx-select" id="dsClass" style="width:116px">
+          <option value="">全部类别</option>
+          <option value="跌倒">跌倒</option>
+          <option value="日常活动">日常活动</option>
+        </select>
+        <span class="fx-hint" id="dsCount">—</span>
+        <div class="v3-toolbar-right">
+          <div class="fx-btn-group">
+            <a class="fx-btn fx-btn-sm" id="dlXlsx" href="#" download><svg class="fx-ico-sm"><use href="#i-sheet"/></svg>Excel</a>
+            <a class="fx-btn fx-btn-sm" id="dlFrames" href="#" download><svg class="fx-ico-sm"><use href="#i-download"/></svg>逐帧 CSV</a>
+            <a class="fx-btn fx-btn-sm" id="dlSummary" href="#" download><svg class="fx-ico-sm"><use href="#i-download"/></svg>汇总 CSV</a>
           </div>
+        </div>
+      </div>
 
-          <div class="fx-card">
-            <div class="fx-card-head">
-              <div class="fx-card-title"><svg class="fx-ico"><use href="#i-folder"/></svg>路径与配置</div>
-              <span class="fx-card-sub">相对包根目录；个人绝对路径不写入前端</span>
+      <div class="v3-split-scroll v3-pane-anim">
+        <table class="fx-table">
+          <thead>
+            <tr>
+              <th style="width:62px">编号</th>
+              <th style="width:148px">序列名</th>
+              <th style="width:166px">类别</th>
+              <th class="is-num" style="width:58px">折号</th>
+              <th class="is-num" style="width:68px">帧数</th>
+              <th class="is-num" style="width:76px">时长(s)</th>
+              <th class="is-num" style="width:64px">FPS</th>
+              <th class="is-num" style="width:90px">姿态检出率</th>
+              <th>入模帧（正常/跌倒/躺下）</th>
+              <th style="width:72px">标签</th>
+            </tr>
+          </thead>
+          <tbody id="dsTable"><tr><td colspan="10" class="fx-empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="v3-split-bar">
+        <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-sheet"/></svg>逐帧指标数据</span>
+        <span class="v3-pane-sub" id="frSub">—</span>
+        <span class="fx-hint">点击上方任意视频行可联动筛选下方逐帧表</span>
+        <div class="v3-toolbar-right">
+          <select class="fx-select" id="frVideo" style="width:168px"><option value="">全部视频</option></select>
+          <select class="fx-select" id="frPageSize" style="width:92px">
+            <option value="50">50 行/页</option>
+            <option value="100">100 行/页</option>
+            <option value="200">200 行/页</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="v3-split-scroll">
+        <table class="fx-table is-compact is-dense">
+          <thead id="frHead"></thead>
+          <tbody id="frTable"><tr><td class="fx-empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="v3-pager" id="frPager"></div>
+    </section>
+
+    <!-- ======================== D. 模型对比矩阵 ======================== -->
+    <section id="pg-models" class="fx-page">
+      <div class="v3-notice v3-pane-anim">
+        <svg class="fx-ico-sm"><use href="#i-alert"/></svg>
+        <span>本页「实验指标」来自离线交叉验证（历史实验），「实时反应」来自当前视频真实前向推理；权重状态直读 <code>dl/registry.py</code>，缺失时显式标注。</span>
+      </div>
+
+      <div class="v3-model-matrix v3-pane-anim" id="modelCards">
+        <div class="v3-model-col"><div class="fx-empty">加载中…</div></div>
+      </div>
+
+      <div class="v3-pane-head">
+        <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-exp"/></svg>模型性能对比总表</span>
+        <span class="v3-pane-sub">同一数据 · 同一折划分 · 同一标签口径</span>
+      </div>
+      <div class="fx-table-wrap">
+        <table class="fx-table">
+          <thead>
+            <tr>
+              <th>模型</th><th>结构</th><th class="is-num">输入维度</th><th class="is-num">参数量</th>
+              <th class="is-num">Macro-F1</th><th class="is-num">95% CI</th>
+              <th class="is-num">跌倒召回</th><th class="is-num">躺下→跌倒</th>
+              <th class="is-num">单窗耗时</th><th>权重状态</th>
+            </tr>
+          </thead>
+          <tbody id="modelTable"><tr><td colspan="10" class="fx-empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="v3-foot-note">输入维度 235 = 7 通道（x/y/可见度/速度/相对髋坐标）× 33 关键点 + 4 全局量；与 Excel 26 列逐帧汇总不同。</div>
+    </section>
+
+    <!-- ======================== E. 实验分析台 ======================== -->
+    <section id="pg-experiments" class="fx-page">
+      <div class="v3-toolbar v3-pane-anim">
+        <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-exp"/></svg>窗口级 Macro-F1 对比与混淆矩阵</span>
+        <div class="v3-toolbar-right">
+          <div class="fx-tabs" id="expTabs">
+            <button class="fx-tab on" type="button" data-subset="验收子集 10 段">验收子集（10 段）</button>
+            <button class="fx-tab" type="button" data-subset="URFD 全量 70 段">URFD 全量（70 段）</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="v3-exp-split">
+        <div class="v3-exp-left v3-pane-anim">
+          <div class="v3-exp-bars-body">
+            <div class="fx-bars" id="expBars"><div class="fx-empty">加载中…</div></div>
+            <div class="fx-legend" style="margin-top:10px">
+              <span><i style="background:var(--fx-brand-hi)"></i>nested（可信）</span>
+              <span><i style="background:var(--fx-outer-bar)"></i>outer（历史，偏乐观）</span>
+              <span>横线为按序列 bootstrap 95% CI</span>
             </div>
-            <div class="fx-card-body"><dl class="fx-dl" id="sysPaths"><div class="fx-empty">加载中…</div></dl></div>
+          </div>
+          <div class="v3-pane-head">
+            <span class="v3-pane-title">事件级指标</span>
+            <span class="v3-pane-sub">与规则系统同口径</span>
+          </div>
+          <div class="fx-table-wrap">
+            <table class="fx-table is-compact">
+              <thead>
+                <tr><th>方案</th><th class="is-num">检出</th><th class="is-num">误报事件</th><th class="is-num">延迟中位</th><th>口径</th></tr>
+              </thead>
+              <tbody id="expEvents"><tr><td colspan="5" class="fx-empty">加载中…</td></tr></tbody>
+            </table>
           </div>
         </div>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-check"/></svg>依赖检查</div>
-            <span class="fx-card-sub">只读探测，不提供修改入口</span>
+        <div class="v3-exp-right v3-pane-anim">
+          <div class="v3-pane-head">
+            <span class="v3-pane-title">混淆矩阵</span>
+            <span class="v3-pane-sub" id="cmSub">行=真实 · 列=预测</span>
           </div>
-          <div class="fx-card-body is-flush">
-            <div class="fx-table-wrap">
-              <table class="fx-table is-compact">
-                <thead><tr><th>依赖项</th><th>状态</th><th>说明</th></tr></thead>
-                <tbody id="sysChecks"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
-              </table>
+          <div class="v3-exp-cm-body" id="expCM"><div class="fx-empty">加载中…</div></div>
+        </div>
+      </div>
+
+      <div class="v3-pane-head">
+        <span class="v3-pane-title">实验档案账本</span>
+        <span class="v3-pane-sub" id="expMeta">—</span>
+      </div>
+      <div class="fx-table-wrap" style="max-height:360px">
+        <table class="fx-table is-compact">
+          <thead>
+            <tr>
+              <th>子集</th><th>模型</th><th>口径</th><th class="is-num">窗数</th><th class="is-num">窗长</th>
+              <th class="is-num">Macro-F1</th><th class="is-num">跌倒 P / R</th>
+              <th class="is-num">躺下误判</th><th class="is-num">参数</th>
+            </tr>
+          </thead>
+          <tbody id="expTable"><tr><td colspan="9" class="fx-empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="v3-foot-note" id="expFoot">每条记录均取自真实 <code>metrics.json</code>，带 <code>cv</code> 字段区分口径。</div>
+    </section>
+
+    <!-- ======================== F. 系统只读账本 ======================== -->
+    <section id="pg-settings" class="fx-page">
+      <div class="v3-set-split">
+        <div class="v3-set-left v3-pane-anim">
+          <div class="v3-set-sec">
+            <div class="v3-pane-head">
+              <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-models"/></svg>运行环境</span>
+            </div>
+            <div class="v3-set-body"><dl class="fx-dl" id="sysEnv"><div class="fx-empty">加载中…</div></dl></div>
+          </div>
+
+          <div class="v3-set-sec">
+            <div class="v3-pane-head">
+              <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-folder"/></svg>路径与配置</span>
+              <span class="v3-pane-sub">相对包根目录</span>
+            </div>
+            <div class="v3-set-body"><dl class="fx-dl" id="sysPaths"><div class="fx-empty">加载中…</div></dl></div>
+          </div>
+
+          <div>
+            <div class="v3-pane-head"><span class="v3-pane-title">关于界面</span></div>
+            <div class="v3-set-body fx-hint">
+              FallGuard V3 暗室 CV 监看台：纯原生 HTML + CSS + JavaScript 从零构建，已彻底移除 Tabler / Bootstrap，零构建步骤、零外网 CDN。微动效由本地 <code>assets/vendor/anime/anime.umd.min.js</code>（v4.1.0，82.3 KB）提供，遵循 <code>prefers-reduced-motion</code>。
             </div>
           </div>
         </div>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title"><svg class="fx-ico"><use href="#i-settings"/></svg>规则系统参数（只读）</div>
-            <span class="fx-card-sub">改动需同步 <code>fall_detect.CFG</code> / 文档 / 回归测试</span>
+        <div class="v3-set-right v3-pane-anim">
+          <div class="v3-pane-head">
+            <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-check"/></svg>依赖检查</span>
+            <span class="v3-pane-sub">只读探测</span>
           </div>
-          <div class="fx-card-body is-flush">
-            <div class="fx-table-wrap">
-              <table class="fx-table is-compact">
-                <thead><tr><th>参数</th><th class="is-num">取值</th><th>含义</th></tr></thead>
-                <tbody id="sysParams"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
-              </table>
-            </div>
+          <div class="fx-table-wrap">
+            <table class="fx-table is-compact">
+              <thead><tr><th>依赖项</th><th>状态</th><th>说明</th></tr></thead>
+              <tbody id="sysChecks"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
+            </table>
+          </div>
+
+          <div class="v3-pane-head" style="border-top:1px solid var(--fx-line)">
+            <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-settings"/></svg>规则系统参数（只读）</span>
+            <span class="v3-pane-sub">同步 <code>fall_detect.CFG</code></span>
+          </div>
+          <div class="fx-table-wrap">
+            <table class="fx-table is-compact">
+              <thead><tr><th>参数</th><th class="is-num">取值</th><th>含义</th></tr></thead>
+              <tbody id="sysParams"><tr><td colspan="3" class="fx-empty">加载中…</td></tr></tbody>
+            </table>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="fx-card">
-          <div class="fx-card-head">
-            <div class="fx-card-title">关于界面</div>
-          </div>
-          <div class="fx-card-body">
-            <div class="fx-hint" style="line-height:1.9">
-              UI 采用 Tabler v1.0.0-beta20（Bootstrap 5 体系，MIT License，已本地打包于
-              <code>assets/vendor/tabler/</code>，演示时不依赖外网 CDN）。
-              自定义组件统一 <code>fx-</code> 前缀，未覆写 Tabler / Bootstrap 原生类。
-              页面为原生 HTML + CSS + JavaScript，无构建步骤，由本地 Python 服务直接提供。
-            </div>
-          </div>
-        </div>
-      </section>
+  </main>
 
-    </div>
-  </div>
+  <!-- ===================== 底部全局遥测状态带（24px） ===================== -->
+  <footer class="v3-tally" aria-label="系统遥测状态">
+    <span class="v3-tally-seg">
+      <span class="fx-chip" id="topState"><i class="fx-dot"></i><b>连接中</b></span>
+    </span>
+    <span class="v3-tally-seg is-hide-sm">CPU</span>
+    <span class="v3-tally-seg">
+      <span class="fx-chip" id="topModel" title="当前检测算法">
+        <svg class="fx-ico-sm"><use href="#i-wave"/></svg><b>规则系统</b>
+      </span>
+    </span>
+    <span class="v3-tally-seg is-hide-sm">
+      <span class="v3-tally-eng" id="engRule" title="规则引擎：就绪"><i class="v3-eng-dot is-ok"></i>规则</span>
+      <span class="v3-tally-eng" id="engMlp" title="MLP：探测中"><i class="v3-eng-dot"></i>MLP</span>
+      <span class="v3-tally-eng" id="engTcn" title="TCN：探测中"><i class="v3-eng-dot"></i>TCN</span>
+    </span>
+    <span class="v3-tally-seg is-right is-hide-sm">Space 播放/暂停 · ←/→ 快进退 · [/] 报警跳转 · V3.0</span>
+  </footer>
 </div>
 
-<!-- 全局进度 -->
+<!-- 全局浮层 -->
 <div class="fx-progress" id="prog">
   <div class="fx-progress-top">
     <b id="pstage">处理中…</b>
@@ -848,9 +698,10 @@
 </div>
 
 <div class="fx-toasts" id="toasts"></div>
-<div class="fx-side-tip" id="sideTip" role="tooltip" hidden></div>
 
+<script src="assets/vendor/anime/anime.umd.min.js"></script>
 <script src="assets/js/core.js"></script>
+<script src="assets/js/motion.js"></script>
 <script src="assets/js/charts.js"></script>
 <script src="assets/js/detect.js"></script>
 <script src="assets/js/pages.js"></script>

@@ -92,12 +92,10 @@
     if (!box) return;
     if (!videos.length) { box.innerHTML = emptyBox("视频库为空，上传后这里会出现最近处理的视频", "i-detect"); return; }
     var list = videos.slice(0, 8);
-    box.innerHTML = '<div class="fx-grid fx-vidgrid">' +
+    box.innerHTML = '<div class="v3-vidgrid">' +
       list.map(function (v) {
-        var poster = v.poster ? '<img src="' + FX.esc(v.poster) + '" alt="" style="width:100%;height:96px;object-fit:cover;display:block;background:var(--fx-mon-canvas)">'
-          : '<div style="width:100%;height:96px;background:var(--fx-mon-canvas);display:grid;place-items:center;color:var(--fx-mon-ink-3);font-size:var(--fx-fs-xs)">无预览图</div>';
-        // 真实标签为跌倒但没报出事件时不能写「正常」，否则等于把漏检说成阴性；
-        // 只由形态段推断、未过门控的事件标「待核」，不计入确认次数
+        var poster = v.poster ? '<img src="' + FX.esc(v.poster) + '" alt="">'
+          : '<div class="v3-vidph">无预览图</div>';
         var total = v.fall_count || 0;
         var conf = (v.confirmed_count === undefined || v.confirmed_count === null)
           ? total : v.confirmed_count;
@@ -115,17 +113,14 @@
             '<span class="fx-badge is-line">+' + (total - conf) + "</span>";
         }
         var truth = v.truth
-          ? '<span style="font-size:9.5px;font-weight:700;padding:1px 4px;border-radius:4px;border:1px solid ' +
-            (v.truth === "fall" ? "var(--fx-fall)" : "var(--fx-line-2)") + ";color:" +
-            (v.truth === "fall" ? "var(--fx-fall)" : "var(--fx-ink-3)") + '">' +
+          ? '<span class="fx-badge ' + (v.truth === "fall" ? "is-fall" : "is-line") + '">' +
             FX.esc(v.truth_label || v.truth) + "</span>"
           : "";
-        return '<button class="fx-card" data-vid="' + FX.esc(v.id) + '" title="' + FX.esc(v.note || v.source || "") + '" style="padding:0;overflow:hidden;text-align:left;cursor:pointer;border-color:var(--fx-line)">' +
+        return '<button class="v3-vidcell" type="button" data-vid="' + FX.esc(v.id) + '" title="' + FX.esc(v.note || v.source || "") + '">' +
           poster +
-          '<div style="padding:8px 10px">' +
-          '<div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px">' +
-          '<span style="overflow:hidden;text-overflow:ellipsis">' + FX.esc(v.id) + "</span>" + truth + "</div>" +
-          '<div class="fx-hint" style="display:flex;justify-content:space-between;margin-top:2px">' +
+          '<div class="v3-vidcell-meta">' +
+          '<div class="v3-vidcell-name"><span style="overflow:hidden;text-overflow:ellipsis">' + FX.esc(v.id) + "</span>" + truth + "</div>" +
+          '<div class="v3-vidcell-sub">' +
           "<span>" + (v.duration ? v.duration.toFixed(2) + " s" : "—") + " · " + (v.fps || "?") + "fps</span>" +
           tag +
           "</div></div></button>";
@@ -170,10 +165,10 @@
     });
     if (!rows.length) { box.innerHTML = emptyBox("视频库里没有已确认的跌倒事件", "i-alert"); return; }
     rows = rows.slice(0, 8);
-    box.innerHTML = '<div style="padding:10px 14px;display:flex;flex-direction:column;gap:6px">' +
+    box.innerHTML = '<div class="v3-ov-evlist">' +
       rows.map(function (r) {
-        return '<button class="fx-ev" data-vid="' + FX.esc(r.vid) + '" data-t="' + r.t + '" style="width:100%;text-align:left">' +
-          '<svg class="fx-ico fx-ico-sm" style="color:var(--fx-fall)"><use href="#i-alert"/></svg>' +
+        return '<button type="button" class="fx-ev" data-vid="' + FX.esc(r.vid) + '" data-t="' + r.t + '">' +
+          '<svg class="fx-ico-sm" style="color:var(--fx-fall)"><use href="#i-alert"/></svg>' +
           '<span class="fx-ev-time">' + r.t.toFixed(2) + " s</span>" +
           '<span class="fx-badge is-line">视频 ' + FX.esc(r.vid) + "</span>" +
           '<span class="fx-hint" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
@@ -280,7 +275,8 @@
     if (!rows.length) { tb.innerHTML = '<tr><td colspan="10" class="fx-empty">没有匹配的视频</td></tr>'; return; }
     tb.innerHTML = rows.map(function (v) {
       var isFall = (v.class || "").indexOf("跌倒") >= 0;
-      return '<tr data-row="1">' +
+      var sel = frState.video === v.video_id ? " is-selected" : "";
+      return '<tr class="is-clickable' + sel + '" data-row="1" data-video-id="' + FX.esc(v.video_id) + '">' +
         '<td data-field="video">' + FX.esc(v.video_id) + "</td>" +
         '<td class="fx-nowrap" data-field="seq">' + FX.esc(v.seq) + "</td>" +
         '<td class="fx-nowrap" data-field="class">' + (isFall
@@ -296,6 +292,21 @@
         "<td>" + FX.esc(v.n_class_normal) + " / " + FX.esc(v.n_class_fall) + " / " + FX.esc(v.n_class_lying) + "</td>" +
         '<td><span class="fx-badge is-ok"><i class="fx-dot"></i>官方</span></td></tr>';
     }).join("");
+    // 数据集主从联动：点击上方视频行，自动筛选下方逐帧表；再次点击恢复全部
+    FX.$$("#dsTable tr[data-video-id]").forEach(function (tr) {
+      tr.addEventListener("click", function () {
+        var vid = tr.dataset.videoId || "";
+        var next = frState.video === vid ? "" : vid;
+        frState.video = next;
+        frState.page = 0;
+        var selEl = FX.$("frVideo");
+        if (selEl) selEl.value = next;
+        FX.$$("#dsTable tr[data-video-id]").forEach(function (r2) {
+          r2.classList.toggle("is-selected", r2.dataset.videoId === next && next !== "");
+        });
+        renderFramePage();
+      });
+    });
   }
 
   function splitCsvLine(line) {
@@ -467,22 +478,22 @@
               ["窗口 / 步长", st.config ? st.config.win + " s / " + st.config.stride + " s" : "—"],
               ["权重 OOF F1", st.deployed_macro_f1 != null ? st.deployed_macro_f1.toFixed(4) + "（" + (st.deployed_cv || "nested") + "）" : "—"]
             ];
-        return '<div class="fx-card"><div class="fx-card-body fx-model-card">' +
-          '<div class="fx-model-head"><div class="fx-model-mark' + (k === "stgcn" ? " is-alt" : "") + '">' +
-          meta.mark + '</div><div style="min-width:0"><div class="fx-model-name">' + meta.name + "</div>" +
-          '<div class="fx-model-desc">' + FX.esc(meta.desc) + "</div></div></div>" +
+        return '<div class="v3-model-col">' +
+          '<div class="v3-model-head"><div class="v3-model-mark' + (k === "stgcn" ? " is-alt" : "") + '">' +
+          meta.mark + '</div><div style="min-width:0"><div class="v3-model-name">' + meta.name + "</div>" +
+          '<div class="v3-model-desc">' + FX.esc(meta.desc) + "</div></div></div>" +
           "<div>" + badge + "</div>" +
-          '<div class="fx-hint" style="font-weight:600;color:var(--fx-ink-2);margin-top:4px">离线全量评测</div>' +
+          '<div class="v3-model-sec">离线全量评测</div>' +
           '<dl class="fx-kv">' + offlineRows.map(function (x) {
             return "<dt>" + x[0] + "</dt><dd>" + FX.esc(x[1]) + "</dd>";
           }).join("") + "</dl>" +
-          '<div class="fx-hint" style="font-weight:600;color:var(--fx-ink-2);margin-top:6px">当前部署权重来源</div>' +
+          '<div class="v3-model-sec">当前部署权重来源</div>' +
           '<dl class="fx-kv">' + deployRows.map(function (x) {
             return "<dt>" + x[0] + "</dt><dd>" + FX.esc(x[1]) + "</dd>";
           }).join("") + "</dl>" +
           (st && st.available ? '<div class="fx-hint">' + FX.esc(st.weights_set_label || "") + "</div>" : "") +
           (st && !st.available ? '<div class="fx-hint" style="color:var(--fx-warn)">' + FX.esc(st.reason) + "</div>" : "") +
-          "</div></div>";
+          "</div>";
       }).join("");
       FX.$("modelCards").innerHTML = cards;
 
@@ -715,7 +726,12 @@
       });
       var fv = FX.$("frVideo");
       if (fv) fv.addEventListener("change", function () {
-        frState.video = fv.value; frState.page = 0; renderFramePage();
+        frState.video = fv.value;
+        frState.page = 0;
+        FX.$$("#dsTable tr[data-video-id]").forEach(function (r2) {
+          r2.classList.toggle("is-selected", r2.dataset.videoId === fv.value && fv.value !== "");
+        });
+        renderFramePage();
       });
       var fps = FX.$("frPageSize");
       if (fps) fps.addEventListener("change", function () {

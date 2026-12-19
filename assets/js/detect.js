@@ -46,6 +46,56 @@
     };
   }
 
+  /* ---------------------------------------------------------- 三引擎快览行（只读现有状态） */
+  function renderEngineQuick() {
+    var box = FX.$("engineQuick");
+    if (!box) return;
+    var items = ["rule", "mlp", "tcn"].map(function (m) {
+      var ms = modelState(m);
+      var label = m === "rule" ? "规则" : m.toUpperCase();
+      var val = "—", cls = "v3-eng-pill" + (S.MODE === m ? " on" : "");
+      if (ms.ok === false) {
+        val = "缺权重";
+        cls += " is-missing";
+      } else if (!S.data) {
+        val = "—";
+      } else if (m === "rule") {
+        var rc = S.data.fall_count || 0;
+        val = rc + " 次";
+        cls += rc > 0 ? " is-hit" : " is-ok";
+      } else {
+        var d = dlOf(m);
+        if (!d) {
+          val = "未推";
+        } else if (d.error) {
+          val = "失败";
+          cls += " is-missing";
+        } else if (!d.n_windows) {
+          val = "过短";
+        } else {
+          var dc = (d.events || []).length;
+          val = dc + " 次";
+          cls += dc > 0 ? " is-hit" : " is-ok";
+        }
+      }
+      return '<button type="button" class="' + cls + '" data-qmode="' + m + '" title="' +
+        FX.esc(label + "：" + val + (ms.ok === false ? "（" + ms.reason + "）" : "（点击切换）")) + '">' +
+        "<span>" + label + "</span><b>" + FX.esc(val) + "</b></button>";
+    });
+    box.innerHTML = items.join("");
+    FX.$$("#engineQuick [data-qmode]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var m = b.dataset.qmode;
+        var ms = modelState(m);
+        if (ms.ok === false) {
+          FX.toast(MODE_LABEL[m] + " 权重不可用", "err", ms.reason);
+          return;
+        }
+        setMode(m);
+      });
+    });
+  }
+
   function applyModelAvailability() {
     FX.$$("#modesel button").forEach(function (b) {
       var m = b.dataset.mode, s = modelState(m), miss = s.ok === false;
@@ -60,6 +110,7 @@
       FX.toast(lost + " 权重不可用，已切回规则系统", "err", why);
     }
     updateModePanel();
+    renderEngineQuick();
   }
 
   async function loadModelStat() {
@@ -251,6 +302,7 @@
     FX.$("evlist").innerHTML = "";
     FX.$("badge").innerHTML = "";
     FX.$("log").innerHTML = '<tr><td colspan="4" class="fx-empty">选择视频后显示逐帧动作分段与跌倒事件</td></tr>';
+    renderEngineQuick();
     if (FX.charts) FX.charts.clear();
   }
 
@@ -282,6 +334,7 @@
     renderLog();
     renderVerdict();
     updateModePanel();
+    renderEngineQuick();
 
     FX.$("monName").textContent = id;
     FX.$("monSpec").textContent = (S.data.w || "?") + "×" + (S.data.h || "?") + " · " +
@@ -393,6 +446,17 @@
       if (!elVideo || !elVideo.src) return;
       if (elVideo.paused) elVideo.play().catch(function () {}); else elVideo.pause();
     });
+    var vfBtn = FX.$("vfToggle");
+    if (vfBtn) vfBtn.addEventListener("click", function () {
+      var wrap = FX.$("canvases");
+      if (!wrap) return;
+      var hide = wrap.classList.toggle("is-vf-hidden");
+      vfBtn.setAttribute("aria-pressed", hide ? "false" : "true");
+      var txt = FX.$("vfToggleText");
+      if (txt) txt.textContent = hide ? "显示骨架" : "隐藏骨架";
+      if (FX.motion) FX.motion.stateSwitch(wrap);
+      if (FX.charts) setTimeout(function () { FX.charts.renderAll(); }, 120);
+    });
     var prev = FX.$("prevEv"), next = FX.$("nextEv");
     if (prev) prev.addEventListener("click", function () { jumpEvent(-1); });
     if (next) next.addEventListener("click", function () { jumpEvent(1); });
@@ -430,7 +494,7 @@
     if (b) b.textContent = text;
   }
 
-  // 空串表示收起叠层；叠层只在真的处于报警区间时出现，不做常驻提示
+    // 空串表示收起叠层；叠层只在真的处于报警区间时出现，不做常驻提示
   function setMonAlert(text) {
     if (text === monAlertKey) return;
     monAlertKey = text;
@@ -440,6 +504,7 @@
     var t = FX.$("monAlertText");
     if (t) t.textContent = text;
     el.hidden = false;
+    if (FX.motion) FX.motion.alertIn(el);
   }
 
   function setMonLoading(on) {
@@ -498,6 +563,23 @@
       if (elFeature && elFeature.src) elFeature.currentTime = tt;
     } catch (e) {}
     tickOnce();
+    if (FX.motion) {
+      var ph = FX.$("ph");
+      if (ph) FX.motion.timelineSeek(ph);
+      var tl = FX.$("tl");
+      if (tl) {
+        var marks = tl.querySelectorAll(".fx-evmark");
+        if (marks.length) {
+          var best = null, bd = Infinity;
+          marks.forEach(function (mk) {
+            var pct = parseFloat(mk.style.left) || 0;
+            var d = Math.abs(pct / 100 * S.dur - tt);
+            if (d < bd) { bd = d; best = mk; }
+          });
+          if (best && bd < 0.7) FX.motion.pulseMarker(best);
+        }
+      }
+    }
   }
 
   function eventTimes() {
@@ -885,6 +967,7 @@
     else if (r.warn) warn.innerHTML = '<div class="fx-alert is-warn" style="margin:10px 0 0">' +
       '<svg class="fx-ico fx-ico-sm"><use href="#i-alert"/></svg>' + FX.esc(r.warn) + "</div>";
     if (FX.charts) FX.charts.renderProb();
+    renderEngineQuick();
   }
 
   function setMode(m) {
@@ -903,6 +986,8 @@
     FX.topModel(MODE_LABEL[m]);
     updateModePanel();
     renderVerdict();
+    renderEngineQuick();
+    if (FX.motion) FX.motion.stateSwitch(FX.$("st"));
     if (FX.charts) FX.charts.renderProb();
     if (elVideo) updateProbs(elVideo.currentTime || 0);
   }

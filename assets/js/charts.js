@@ -108,11 +108,11 @@
     this.dur = dur > 0 ? dur : 1;
     this.events = events || [];
 
-    var W = Math.max(220, Math.round(this.host.clientWidth || 320));
+    var W = Math.max(180, Math.round(this.host.clientWidth || 280));
     this.host.innerHTML = "";
-    var svg = el("svg", { viewBox: "0 0 " + W + " 128", width: W, height: 128, role: "img" });
+    var svg = el("svg", { viewBox: "0 0 " + W + " 76", width: W, height: 76, role: "img" });
     this.host.appendChild(svg);
-    var H = Math.round(svg.getBoundingClientRect().height) || 128;
+    var H = Math.round(svg.getBoundingClientRect().height) || 76;
 
     var self = this;
     var vals = this.frames.map(function (f) { return f[self.cfg.key]; })
@@ -195,7 +195,7 @@
       pts += 1;
     });
     if (d) g.appendChild(el("path", {
-      d: d.trim(), "class": "fx-series", stroke: "var(--fx-brand)",
+      d: d.trim(), "class": "fx-series", stroke: "var(--fx-brand-ink)",
       "data-series": self.cfg.key || "metric", "data-points": String(pts)
     }));
 
@@ -268,10 +268,10 @@
     if (!dl || !dl.probs || !dl.probs.length) return false;
 
     this.data = dl;
-    var W = Math.max(260, Math.round(this.host.clientWidth || 420));
-    var svg = el("svg", { viewBox: "0 0 " + W + " 168", width: W, height: 168, role: "img" });
+    var W = Math.max(220, Math.round(this.host.clientWidth || 360));
+    var svg = el("svg", { viewBox: "0 0 " + W + " 92", width: W, height: 92, role: "img" });
     this.host.appendChild(svg);
-    var H = Math.round(svg.getBoundingClientRect().height) || 168;
+    var H = Math.round(svg.getBoundingClientRect().height) || 92;
 
     var self = this;
     var tmax = dl.times[dl.times.length - 1] || dur || 1;
@@ -304,7 +304,7 @@
       g.appendChild(el("rect", {
         x: xs(e.t_start), y: pad.t,
         width: Math.max(1.5, xs(e.t_end) - xs(e.t_start)), height: ih,
-        fill: "var(--fx-fall-soft)"
+        fill: "var(--fx-chart-ev-fill)"
       }));
       g.appendChild(el("line", {
         x1: xs(e.t_start), y1: pad.t, x2: xs(e.t_start), y2: pad.t + ih,
