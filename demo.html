@@ -142,12 +142,24 @@
             </div>
           </div>
 
+          <div class="v3-verdict-band" id="verdictBand" data-s="idle" role="status" aria-live="polite">
+            <span class="v3-vb-main">
+              <svg class="fx-ico-sm" id="vbIcon"><use href="#i-wave"/></svg>
+              <b id="vbTitle">融合判定：等待选择视频</b>
+            </span>
+            <span class="v3-vb-events" id="vbEvents"></span>
+            <span class="v3-vb-support" id="vbSupport">规则 · MLP · TCN</span>
+          </div>
+
           <div class="v3-canvases" id="canvases">
             <div class="fx-mon-stage v3-stage-main">
               <span class="v3-stage-tag">主视频</span>
               <video id="v" muted loop playsinline preload="metadata"></video>
               <div class="fx-mon-alert" id="monAlert" hidden>
                 <svg class="fx-ico-sm"><use href="#i-alert"/></svg><span id="monAlertText">跌倒</span>
+              </div>
+              <div class="v3-mon-lowpose" id="monLowPose" hidden>
+                <svg class="fx-ico-sm"><use href="#i-alert"/></svg><span id="monLowPoseText">低姿态覆盖 · 已走规则兜底</span>
               </div>
               <div class="fx-mon-load" id="monLoad" hidden><i></i><span>正在载入视频</span></div>
               <div class="fx-mon-empty" id="videoEmpty">
@@ -182,7 +194,15 @@
               </div>
             </div>
 
-            <div class="fx-timeline" id="tl"><div class="fx-playhead" id="ph" style="left:0"></div></div>
+            <div class="v3-tl-wrap" id="tlWrap">
+              <div class="v3-tl-prob" id="tlProb" aria-label="融合跌倒概率曲线">
+                <span class="v3-tl-prob-label" id="tlProbLabel">融合 p(fall)</span>
+                <svg id="tlProbSvg" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div class="v3-tl-prob-cursor" id="tlProbCursor"></div>
+              </div>
+              <div class="fx-timeline" id="tl"><div class="fx-playhead" id="ph" style="left:0"></div></div>
+              <div class="fx-tl-tip" id="tlTip" role="tooltip" hidden></div>
+            </div>
 
             <div class="fx-legend">
               <span><i class="is-ok"></i>站立/行走</span>
@@ -191,6 +211,8 @@
               <span><i class="is-suspect"></i>下坠</span>
               <span><i class="is-fall"></i>倒地</span>
               <span><i class="is-mark"></i>跌倒事件</span>
+              <span><i class="is-veto"></i>复核否决</span>
+              <span><i class="is-prob"></i>融合概率</span>
             </div>
           </div>
         </div>
@@ -262,10 +284,16 @@
         </div>
       </div>
 
-      <!-- 右栏：L1-L4 诊断与三引擎控制舱（332px） -->
-      <aside class="v3-diag-rail v3-pane-anim" aria-label="判定与引擎控制">
+      <!-- 右栏：L1-L4 诊断与三引擎控制舱（332px；<900px 退化为标签页） -->
+      <aside class="v3-diag-rail v3-pane-anim" id="diagRail" data-dtab="l1" aria-label="判定与引擎控制">
+        <div class="v3-diag-tabs" id="diagTabs" role="tablist" aria-label="诊断面板切换">
+          <button type="button" class="v3-diag-tab on" role="tab" aria-selected="true" data-dtab="l1">判定</button>
+          <button type="button" class="v3-diag-tab" role="tab" aria-selected="false" data-dtab="l2">引擎</button>
+          <button type="button" class="v3-diag-tab" role="tab" aria-selected="false" data-dtab="l3">事件</button>
+          <button type="button" class="v3-diag-tab" role="tab" aria-selected="false" data-dtab="l4">特征</button>
+        </div>
         <!-- L1 实时判定头 -->
-        <div class="v3-diag-sec">
+        <div class="v3-diag-sec" data-dsec="l1">
           <div class="fx-row-between" style="margin-bottom:4px">
             <span class="v3-pane-title">L1 实时判定</span>
             <span class="fx-hint" id="stSource">规则系统</span>
@@ -278,7 +306,7 @@
         </div>
 
         <!-- L2 三引擎快览行 + 切换器 + 概率条 -->
-        <div class="v3-diag-sec" id="modecard">
+        <div class="v3-diag-sec" id="modecard" data-dsec="l2">
           <div class="fx-row-between" style="margin-bottom:6px">
             <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-wave"/></svg>L2 检测引擎</span>
             <span class="fx-badge is-line" id="modeBadge">—</span>
@@ -324,7 +352,7 @@
         </div>
 
         <!-- L3 报警事件列表 -->
-        <div class="v3-diag-sec">
+        <div class="v3-diag-sec" data-dsec="l3">
           <div class="fx-row-between">
             <span class="v3-pane-title"><svg class="fx-ico-sm"><use href="#i-alert"/></svg>L3 报警事件</span>
             <span class="fx-hint"><b class="fx-mono" id="cnt">0</b> 次</span>
@@ -333,7 +361,7 @@
         </div>
 
         <!-- L4 四维瞬时骨架指标 -->
-        <div class="v3-diag-sec">
+        <div class="v3-diag-sec" data-dsec="l4">
           <div class="v3-pane-title" style="margin-bottom:6px">L4 瞬时特征读数</div>
           <div class="fx-metric" id="m-asp">
             <div class="fx-metric-head"><span class="fx-metric-name">人体框宽高比</span><span class="fx-metric-val" id="vasp">—</span></div>
@@ -358,32 +386,32 @@
     <!-- ======================== B. 总览监视墙 ======================== -->
     <section id="pg-overview" class="fx-page">
       <div class="v3-ruler v3-pane-anim">
-        <div class="v3-ruler-cell is-accent">
+        <div class="v3-ruler-cell is-accent card-beam">
           <div class="v3-ruler-label">系统状态</div>
           <div class="v3-ruler-val is-text" id="kState">待机</div>
           <div class="v3-ruler-foot" id="kStateFoot">服务未探测</div>
         </div>
-        <div class="v3-ruler-cell">
+        <div class="v3-ruler-cell card-beam-hover">
           <div class="v3-ruler-label">累计处理视频</div>
           <div class="v3-ruler-val"><span id="kVideoCount">0</span><small>段</small></div>
           <div class="v3-ruler-foot" id="kVideoFoot">—</div>
         </div>
-        <div class="v3-ruler-cell">
+        <div class="v3-ruler-cell card-beam-hover">
           <div class="v3-ruler-label">规则系统检出跌倒</div>
           <div class="v3-ruler-val"><span id="kEvents">0</span><small>次</small></div>
           <div class="v3-ruler-foot" id="kEventsFoot">—</div>
         </div>
-        <div class="v3-ruler-cell">
+        <div class="v3-ruler-cell card-beam-hover">
           <div class="v3-ruler-label">当前模型</div>
           <div class="v3-ruler-val is-text" id="kModel">规则系统</div>
           <div class="v3-ruler-foot" id="kModelFoot">无可学习参数</div>
         </div>
-        <div class="v3-ruler-cell">
+        <div class="v3-ruler-cell card-beam-hover">
           <div class="v3-ruler-label">平均处理帧率</div>
           <div class="v3-ruler-val"><span id="kFps">—</span><small>fps</small></div>
           <div class="v3-ruler-foot" id="kFpsFoot">近期完成作业均值</div>
         </div>
-        <div class="v3-ruler-cell">
+        <div class="v3-ruler-cell card-beam-hover">
           <div class="v3-ruler-label">单窗推理耗时</div>
           <div class="v3-ruler-val is-text" id="kProc">—</div>
           <div class="v3-ruler-foot" id="kProcFoot">当前视频</div>

@@ -83,6 +83,8 @@
   --fx-scrim: rgba(5, 7, 10, 0.72);
   --fx-pop-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   --fx-chart-ev-fill: rgba(153, 27, 27, 0.24);
+  --fx-prob-fill: rgba(252, 165, 165, 0.18);
+  --fx-prob-warn-fill: rgba(252, 211, 77, 0.14);
   --fx-chart-dot-stroke: #111419;
   --fx-mon-seg-div: rgba(11, 13, 16, 0.65);
   --fx-missing-hatch: rgba(255, 255, 255, 0.05);
@@ -118,4 +120,10 @@
   --fx-ease: cubic-bezier(0.33, 1, 0.68, 1); /* outCubic */
   --fx-t-micro: 120ms;
   --fx-t-state: 200ms;
+
+  /* Border Beam 边缘流光（V3 暗室低饱和适配：钴蓝 → 柔青灰，克制不刺眼） */
+  --beam-width: 1.5px;
+  --beam-duration: 6s;
+  --beam-color-from: rgba(96, 165, 250, 0.2);
+  --beam-color-to: rgba(103, 232, 249, 0.62);
 }

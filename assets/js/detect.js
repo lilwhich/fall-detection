@@ -28,6 +28,162 @@
   var MODE_LABEL = { rule: "规则系统", mlp: "MLP", tcn: "TCN" };
   var CLASS_NAME = ["正常活动", "跌倒", "主动躺下"];
   var CLASS_COLOR = ["var(--fx-ok)", "var(--fx-fall)", "var(--fx-warn)"];
+  var MIN_POSE_RATE = 0.65;
+  var FUSION_REASON_ZH = {
+    dl_confirmed: "双模型复核确认",
+    dl_vetoed: "双模型复核否决",
+    fallback_low_pose: "低姿态覆盖 · 规则兜底",
+    fallback_no_dl: "无可用窗 · 规则兜底"
+  };
+
+  function fusionReasonText(code) {
+    return FUSION_REASON_ZH[code] || "规则判定";
+  }
+
+  function videoPoseRate() {
+    if (!S.data) return null;
+    var dl = S.data.dl || {};
+    var rates = [];
+    ["mlp", "tcn"].forEach(function (k) {
+      if (dl[k] && typeof dl[k].pose_rate === "number") rates.push(dl[k].pose_rate);
+    });
+    if (rates.length) return Math.min.apply(null, rates);
+    var total = S.data.frames || S.frames.length || 0;
+    if (S.data.meta && typeof S.data.meta.skel_frames === "number" && total > 0) {
+      return S.data.meta.skel_frames / total;
+    }
+    return null;
+  }
+
+  function computeHybridSeries() {
+    var empty = { points: [], source: "none", thr: 0.5, lowPose: false, poseRate: videoPoseRate() };
+    if (!S.data) return empty;
+    var hy = S.data.hybrid && !S.data.hybrid.error ? S.data.hybrid : null;
+    var wMlp = hy && typeof hy.w_mlp === "number" ? hy.w_mlp : 0.6;
+    var thr = hy && typeof hy.p_thr === "number" ? hy.p_thr : 0.5;
+    var rate = videoPoseRate();
+    var lowPose = (rate !== null && rate < MIN_POSE_RATE) ||
+      !!(hy && (hy.events || []).some(function (e) { return e.fusion_reason === "fallback_low_pose"; }));
+
+    var dl = S.data.dl || {};
+    var m = dl.mlp && !dl.mlp.error && dl.mlp.probs && dl.mlp.times ? dl.mlp : null;
+    var t = dl.tcn && !dl.tcn.error && dl.tcn.probs && dl.tcn.times ? dl.tcn : null;
+    var pts = [], source = "none";
+
+    if (m && t) {
+      var mMap = {}, tMap = {};
+      for (var i = 0; i < m.times.length; i++) mMap[Math.round(m.times[i] * 1000)] = m.probs[i][1];
+      for (var j = 0; j < t.times.length; j++) tMap[Math.round(t.times[j] * 1000)] = t.probs[j][1];
+      var keys = Object.keys(mMap).filter(function (k) { return Object.prototype.hasOwnProperty.call(tMap, k); })
+        .map(Number).sort(function (a, b) { return a - b; });
+      if (keys.length) {
+        pts = keys.map(function (k) {
+          return { t: k / 1000, p: wMlp * mMap[k] + (1 - wMlp) * tMap[k] };
+        });
+        source = "mlp+tcn";
+      }
+    }
+    if (!pts.length && m) {
+      pts = m.times.map(function (ts, idx) { return { t: ts, p: m.probs[idx][1] }; });
+      source = "mlp";
+    } else if (!pts.length && t) {
+      pts = t.times.map(function (ts, idx) { return { t: ts, p: t.probs[idx][1] }; });
+      source = "tcn";
+    }
+    return { points: pts, source: source, thr: thr, lowPose: lowPose, poseRate: rate };
+  }
+
+  function updateLowPoseBadge() {
+    var el = FX.$("monLowPose");
+    if (!el) return;
+    if (!S.data) { el.hidden = true; return; }
+    var hy = S.data.hybrid && !S.data.hybrid.error ? S.data.hybrid : null;
+    var hasFallback = !!(hy && (hy.events || []).some(function (e) { return e.fusion_reason === "fallback_low_pose"; }));
+    var rate = videoPoseRate();
+    var show = hasFallback || (rate !== null && rate < MIN_POSE_RATE);
+    if (!show) { el.hidden = true; return; }
+    var pct = rate !== null ? Math.round(rate * 100) + "%" : "偏低";
+    var txt = FX.$("monLowPoseText");
+    if (txt) txt.textContent = "低姿态覆盖 " + pct + " · 已走规则兜底";
+    el.title = "姿态检出率 " + pct + "（低于融合阈值 65%），深度学习窗口不可靠，当前已自动保留规则+能量判定";
+    el.hidden = false;
+  }
+
+  function renderVerdictBand() {
+    var band = FX.$("verdictBand");
+    var icon = FX.$("vbIcon");
+    var title = FX.$("vbTitle");
+    var evBox = FX.$("vbEvents");
+    var sup = FX.$("vbSupport");
+    if (!band || !title || !evBox || !sup) return;
+    updateLowPoseBadge();
+
+    if (!S.data) {
+      band.setAttribute("data-s", "idle");
+      if (icon) icon.innerHTML = '<use href="#i-wave"/>';
+      title.textContent = "融合判定：等待选择视频";
+      evBox.innerHTML = "";
+      sup.textContent = "规则 · MLP · TCN";
+      return;
+    }
+
+    var allRule = S.data.events || [];
+    var ruleConf = allRule.filter(function (e) { return e.gate !== "未参与"; }).length;
+    var rulePend = allRule.length - ruleConf;
+    var dm = dlOf("mlp"), dt = dlOf("tcn");
+    var supParts = [
+      "规则 " + ruleConf + " 次" + (rulePend > 0 ? "（+" + rulePend + " 形态未参与）" : ""),
+      "MLP " + (dm && !dm.error && dm.n_windows ? (dm.events || []).length + " 次" : (dm && dm.error ? "失败" : "未推")),
+      "TCN " + (dt && !dt.error && dt.n_windows ? (dt.events || []).length + " 次" : (dt && dt.error ? "失败" : "未推"))
+    ];
+    sup.textContent = "佐证：" + supParts.join(" · ");
+
+    var hy = S.data.hybrid && !S.data.hybrid.error ? S.data.hybrid : null;
+    if (!hy) {
+      band.setAttribute("data-s", ruleConf > 0 ? "veto" : "idle");
+      if (icon) icon.innerHTML = '<use href="#' + (ruleConf > 0 ? "i-alert" : "i-wave") + '"/>';
+      title.textContent = "融合判定：尚未运行深度复核（规则 " + ruleConf + " 次）";
+      evBox.innerHTML = "";
+      return;
+    }
+
+    var kept = hy.events || [];
+    var vetoed = hy.rejected || [];
+    if (kept.length > 0) {
+      band.setAttribute("data-s", "fall");
+      if (icon) icon.innerHTML = '<use href="#i-alert"/>';
+      title.textContent = "融合判定：检测到 " + kept.length + " 次跌倒";
+      evBox.innerHTML = kept.map(function (e) {
+        var rCode = e.fusion_reason || "";
+        var isFb = rCode.indexOf("fallback_") === 0;
+        var pTxt = typeof e.fusion_prob === "number" ? "p=" + e.fusion_prob.toFixed(3) + " · " : "";
+        return '<button type="button" class="v3-vb-chip ' + (isFb ? "is-warn" : "is-fall") + '" data-seek="' + e.t + '" title="' +
+          FX.esc("点击跳转 · " + (e.rule_route || e.route || "") + " 路 · " + fusionReasonText(rCode)) + '">' +
+          e.t.toFixed(2) + "s · " + FX.esc(pTxt + fusionReasonText(rCode)) + "</button>";
+      }).join("");
+    } else if (vetoed.length > 0) {
+      band.setAttribute("data-s", "veto");
+      if (icon) icon.innerHTML = '<use href="#i-check"/>';
+      title.textContent = "融合判定：无确认跌倒（复核否决 " + vetoed.length + " 次）";
+      evBox.innerHTML = vetoed.map(function (e) {
+        var pTxt = typeof e.fusion_prob === "number" ? "p=" + e.fusion_prob.toFixed(3) : "否决";
+        return '<button type="button" class="v3-vb-chip is-warn" data-seek="' + e.t + '" title="' +
+          FX.esc("点击查看被否决候选 · " + fusionReasonText(e.fusion_reason)) + '">' +
+          e.t.toFixed(2) + "s · " + FX.esc(pTxt) + " · 已否决</button>";
+      }).join("");
+    } else {
+      band.setAttribute("data-s", "ok");
+      if (icon) icon.innerHTML = '<use href="#i-check"/>';
+      title.textContent = "融合判定：未检出跌倒";
+      evBox.innerHTML = rulePend > 0
+        ? '<span class="fx-hint">已忽略 ' + rulePend + " 条未参与门控的形态段</span>"
+        : "";
+    }
+
+    FX.$$("#vbEvents [data-seek]").forEach(function (btn) {
+      btn.addEventListener("click", function () { seek(parseFloat(btn.dataset.seek) + 0.12); });
+    });
+  }
 
   var elVideo = null, elFeature = null;
 
@@ -82,6 +238,17 @@
         FX.esc(label + "：" + val + (ms.ok === false ? "（" + ms.reason + "）" : "（点击切换）")) + '">' +
         "<span>" + label + "</span><b>" + FX.esc(val) + "</b></button>";
     });
+    if (S.data && S.data.hybrid && !S.data.hybrid.error) {
+      var hy = S.data.hybrid;
+      var hc = hy.fall_count || 0;
+      var hCls = "v3-eng-pill" + (hc > 0 ? " is-hit" : " is-ok");
+      var hTip = "两阶段融合结论（规则候选 " + (hy.n_candidates || 0) + " → 确认 " + hc + "，DL 否决 " +
+        ((hy.rejected || []).length) + "）";
+      var hTag = hc > 0 && (hy.events || []).some(function (e) { return e.fusion_reason === "fallback_no_dl"; })
+        ? "（含兜底）" : "";
+      items.push('<span class="' + hCls + '" title="' + FX.esc(hTip + hTag) + '"><span>融合</span><b>' +
+        hc + " 次</b></span>");
+    }
     box.innerHTML = items.join("");
     FX.$$("#engineQuick [data-qmode]").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -115,7 +282,7 @@
 
   async function loadModelStat() {
     try {
-      var d = await FX.api("api/models");
+      var d = await FX.getModels();
       S.modelStat = d.models || {};
       applyModelAvailability();
     } catch (e) {
@@ -164,10 +331,10 @@
           FX.esc(f.truth_label || f.truth) + "</span>"
         : "";
       var subsetTag = f.in_acceptance_subset
-        ? '<span class="fx-badge is-warn" title="该视频属于 10 段验收子集，非盲测样本">验收子集内样本，非盲测</span>'
+        ? '<span class="fx-badge is-line" title="素材">素材</span>'
         : "";
       var tip = [];
-      if (f.in_acceptance_subset) tip.push("验收子集内样本，非盲测");
+      if (f.in_acceptance_subset) tip.push("素材");
       if (f.truth) tip.push("真实标签：" + (f.truth_label || f.truth) + (f.source ? " · " + f.source : ""));
       if (f.note) tip.push(f.note);
       if (total > 0) {
@@ -179,8 +346,8 @@
         : '<span class="fx-vi-thumb">无图</span>';
       b.innerHTML =
         thumb +
-        '<span class="fx-vi-name">' + FX.esc(f.id) + "</span>" + truth + subsetTag +
-        '<span class="fx-vi-meta">' + badge +
+        '<span class="fx-vi-name">' + FX.esc(f.id) + "</span>" + truth +
+        '<span class="fx-vi-meta">' + badge + subsetTag +
         '<span class="fx-vi-del" role="button" title="移除该视频及其生成文件" data-del="' + FX.esc(f.id) + '">' +
         '<svg class="fx-ico fx-ico-sm"><use href="#i-x"/></svg></span></span>';
       b.addEventListener("click", function (e) {
@@ -214,7 +381,7 @@
       // 选择条右侧：真实标签 + 来源 + 实测说明（面试讲解时可直接照着念）
       if (note) {
         var seg = [];
-        if (cur.in_acceptance_subset) seg.push("验收子集内样本，非盲测");
+        if (cur.in_acceptance_subset) seg.push("素材");
         if (cur.truth) seg.push("真实标签：" + (cur.truth_label || cur.truth));
         if (cur.source) seg.push(cur.source);
         if (cur.note) seg.push(cur.note);
@@ -286,6 +453,13 @@
     var empty = FX.$("videoEmpty");
     if (empty) empty.style.display = "";
     FX.$("tl").querySelectorAll(".fx-seg,.fx-evmark").forEach(function (e) { e.remove(); });
+    var tpSvg = FX.$("tlProbSvg");
+    if (tpSvg) tpSvg.innerHTML = "";
+    var tpCur = FX.$("tlProbCursor");
+    if (tpCur) tpCur.style.left = "0%";
+    var tpLbl = FX.$("tlProbLabel");
+    if (tpLbl) tpLbl.textContent = "融合 p(fall)";
+    hideTlTip();
     FX.$("dur").textContent = "—";
     FX.$("st").textContent = "暂无视频";
     FX.$("st").style.color = "var(--fx-idle)";
@@ -302,6 +476,7 @@
     FX.$("evlist").innerHTML = "";
     FX.$("badge").innerHTML = "";
     FX.$("log").innerHTML = '<tr><td colspan="4" class="fx-empty">选择视频后显示逐帧动作分段与跌倒事件</td></tr>';
+    renderVerdictBand();
     renderEngineQuick();
     if (FX.charts) FX.charts.clear();
   }
@@ -333,6 +508,7 @@
     renderTimeline();
     renderLog();
     renderVerdict();
+    renderVerdictBand();
     updateModePanel();
     renderEngineQuick();
 
@@ -522,11 +698,74 @@
     setMonState(paused ? "ready" : "run", paused ? "已暂停" : "分析中");
   }
 
-  /* ---------------------------------------------------------- 时间轴 */
+  /* ---------------------------------------------------------- 时间轴悬停与融合曲线 */
+  function hideTlTip() {
+    var tip = FX.$("tlTip");
+    if (tip) tip.hidden = true;
+  }
+
+  function showTlTip(pct, html) {
+    var tip = FX.$("tlTip");
+    if (!tip) return;
+    var p = Math.max(0, Math.min(100, pct));
+    tip.style.left = p + "%";
+    tip.classList.toggle("is-left", p < 16);
+    tip.classList.toggle("is-right", p > 84);
+    tip.innerHTML = html;
+    tip.hidden = false;
+  }
+
+  var _tlProbSeries = null;
+
+  function renderTimelineProb() {
+    var box = FX.$("tlProb");
+    var svg = FX.$("tlProbSvg");
+    var lbl = FX.$("tlProbLabel");
+    if (!box || !svg) return;
+    var s = computeHybridSeries();
+    _tlProbSeries = s;
+    box.classList.toggle("is-lowpose", !!s.lowPose);
+    if (!S.data || !s.points.length) {
+      svg.innerHTML = "";
+      if (lbl) lbl.textContent = S.data ? "未运行深度模型，无融合概率曲线" : "融合 p(fall)";
+      return;
+    }
+    var thrY = ((1 - s.thr) * 100).toFixed(1);
+    var coords = s.points.map(function (pt) {
+      var x = Math.max(0, Math.min(1000, pt.t / S.dur * 1000));
+      var y = Math.max(3, Math.min(97, (1 - pt.p) * 100));
+      return [x, y];
+    });
+    var lineD = coords.map(function (c, i) {
+      return (i === 0 ? "M" : "L") + c[0].toFixed(1) + "," + c[1].toFixed(1);
+    }).join(" ");
+    var firstX = coords[0][0].toFixed(1);
+    var lastX = coords[coords.length - 1][0].toFixed(1);
+    var areaD = lineD + " L" + lastX + ",100 L" + firstX + ",100 Z";
+    svg.setAttribute("viewBox", "0 0 1000 100");
+    svg.innerHTML =
+      '<line class="v3-tl-prob-thr" x1="0" y1="' + thrY + '" x2="1000" y2="' + thrY + '" vector-effect="non-scaling-stroke"></line>' +
+      '<path class="v3-tl-prob-area" d="' + areaD + '"></path>' +
+      '<path class="v3-tl-prob-line" d="' + lineD + '" vector-effect="non-scaling-stroke"></path>';
+    if (lbl) {
+      lbl.textContent = s.lowPose
+        ? "低姿态不可信 · " + (s.poseRate !== null ? Math.round(s.poseRate * 100) + "%" : "<65%") + "（虚线仅供参考）"
+        : "融合 p(fall) · " + s.source + " · 阈值 " + s.thr.toFixed(2);
+    }
+  }
+
+  function findHybridEntry(list, t) {
+    for (var i = 0; i < (list || []).length; i++) {
+      if (Math.abs((list[i].t || 0) - t) < 0.05) return list[i];
+    }
+    return null;
+  }
+
   function renderTimeline() {
     var tl = FX.$("tl");
     if (!tl || !S.data) return;
     tl.querySelectorAll(".fx-seg,.fx-evmark").forEach(function (e) { e.remove(); });
+    hideTlTip();
     (S.data.segments || []).forEach(function (s) {
       var d = document.createElement("div");
       d.className = "fx-seg";
@@ -542,17 +781,68 @@
       });
       tl.appendChild(d);
     });
-    (S.data.events || []).forEach(function (e) {
+
+    var hy = S.data.hybrid && !S.data.hybrid.error ? S.data.hybrid : null;
+    var hyKept = hy ? (hy.events || []) : [];
+    var hyRej = hy ? (hy.rejected || []) : [];
+    var seenRej = {};
+
+    function addMark(ev, kind, hyItem) {
+      var pct = Math.max(0, Math.min(100, ev.t / S.dur * 100));
       var m = document.createElement("div");
-      m.className = "fx-evmark";
-      m.style.left = (e.t / S.dur * 100) + "%";
-      m.title = "跌倒事件 " + e.t.toFixed(2) + " s（" + (e.route || "") + " 路）";
+      m.className = "fx-evmark" + (kind === "veto" ? " is-veto" : (kind === "pending" ? " is-pending" : ""));
+      m.style.left = pct + "%";
+      m.setAttribute("tabindex", "0");
+      var routeTxt = (hyItem && hyItem.rule_route) || ev.route || "—";
+      var reasonCode = hyItem ? hyItem.fusion_reason : "";
+      var reasonTxt = kind === "pending"
+        ? "形态推断未参与门控"
+        : (reasonCode ? fusionReasonText(reasonCode) : "规则事件（待深度复核）");
+      var probTxt = hyItem && typeof hyItem.fusion_prob === "number"
+        ? "p=" + hyItem.fusion_prob.toFixed(3) + "（" + (hyItem.fusion_source || "dl") + "）"
+        : (reasonCode === "fallback_low_pose" ? "无 DL 复核 · 低姿态兜底" : "无 DL 概率");
+      var tipHtml =
+        '<div class="fx-tl-tip-head"><b>' + ev.t.toFixed(2) + " s</b>" +
+        '<span class="fx-badge ' + (kind === "veto" ? "is-warn" : (kind === "pending" ? "is-line" : "is-fall")) + '">' +
+        FX.esc(reasonTxt) + "</span></div>" +
+        '<div class="fx-tl-tip-meta">路线：' + FX.esc(routeTxt) + " · " +
+        '<span class="fx-tl-tip-prob' + (kind === "veto" ? " is-warn" : "") + '">' + FX.esc(probTxt) + "</span></div>" +
+        (ev.detail ? '<div class="fx-tl-tip-meta">' + FX.esc(ev.detail) + "</div>" : "");
+      m.setAttribute("aria-label", ev.t.toFixed(2) + " 秒 " + reasonTxt);
+      m.addEventListener("mouseenter", function () { showTlTip(pct, tipHtml); });
+      m.addEventListener("focus", function () { showTlTip(pct, tipHtml); });
+      m.addEventListener("mouseleave", hideTlTip);
+      m.addEventListener("blur", hideTlTip);
+      m.addEventListener("click", function (e) {
+        e.stopPropagation();
+        seek(ev.t + 0.12);
+      });
       tl.appendChild(m);
+    }
+
+    (S.data.events || []).forEach(function (e) {
+      if (e.gate === "未参与") {
+        addMark(e, "pending", null);
+        return;
+      }
+      var k = findHybridEntry(hyKept, e.t);
+      var r = findHybridEntry(hyRej, e.t);
+      if (r) {
+        seenRej[Math.round(r.t * 100)] = true;
+        addMark(e, "veto", r);
+      } else {
+        addMark(e, "fall", k);
+      }
     });
+    hyRej.forEach(function (r) {
+      if (!seenRej[Math.round((r.t || 0) * 100)]) addMark(r, "veto", r);
+    });
+
     tl.onclick = function (e) {
       var r = tl.getBoundingClientRect();
       seek((e.clientX - r.left) / r.width * S.dur);
     };
+    renderTimelineProb();
   }
 
   function seek(t) {
@@ -755,8 +1045,11 @@
       // 控制栏的播放位置读数：与右侧状态卡的「当前时刻」同值，两处各司其职
       var mt = FX.$("monT");
       if (mt) mt.textContent = t.toFixed(2);
+      var pctLeft = Math.min(100, t / S.dur * 100) + "%";
       var ph = FX.$("ph");
-      if (ph) ph.style.left = Math.min(100, t / S.dur * 100) + "%";
+      if (ph) ph.style.left = pctLeft;
+      var tpCur = FX.$("tlProbCursor");
+      if (tpCur) tpCur.style.left = pctLeft;
       if (S.MODE === "rule") {
         FX.$("st").textContent = f.state;
         FX.$("st").style.color = SEG_COLOR[f.state] || "var(--fx-idle)";
@@ -1212,6 +1505,52 @@
       });
 
       FX.bindDropzone(upload);
+
+      var tlProb = FX.$("tlProb");
+      if (tlProb) {
+        tlProb.addEventListener("click", function (e) {
+          var r = tlProb.getBoundingClientRect();
+          if (r.width > 0) seek((e.clientX - r.left) / r.width * S.dur);
+        });
+        tlProb.addEventListener("mousemove", function (e) {
+          if (!_tlProbSeries || !_tlProbSeries.points.length) return;
+          var r = tlProb.getBoundingClientRect();
+          var pct = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100));
+          var t = pct / 100 * S.dur;
+          var best = _tlProbSeries.points[0], bd = Infinity;
+          for (var i = 0; i < _tlProbSeries.points.length; i++) {
+            var d = Math.abs(_tlProbSeries.points[i].t - t);
+            if (d < bd) { bd = d; best = _tlProbSeries.points[i]; }
+          }
+          var hit = best.p >= _tlProbSeries.thr;
+          var html = '<div class="fx-tl-tip-head"><b>' + best.t.toFixed(2) + " s</b>" +
+            '<span class="fx-badge ' + (_tlProbSeries.lowPose ? "is-warn" : (hit ? "is-fall" : "is-ok")) + '">' +
+            (_tlProbSeries.lowPose ? "低姿态不可信" : (hit ? "达报警阈值" : "未达阈值")) + "</span></div>" +
+            '<div class="fx-tl-tip-meta">' + FX.esc(_tlProbSeries.source) +
+            ' 融合概率：<span class="fx-tl-tip-prob' + (_tlProbSeries.lowPose ? " is-warn" : "") + '">' +
+            best.p.toFixed(3) + "</span>（阈值 " + _tlProbSeries.thr.toFixed(2) + "）</div>";
+          showTlTip(pct, html);
+        });
+        tlProb.addEventListener("mouseleave", hideTlTip);
+      }
+
+      var diagRail = FX.$("diagRail");
+      FX.$$("#diagTabs .v3-diag-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          var target = tab.dataset.dtab;
+          if (diagRail) diagRail.setAttribute("data-dtab", target);
+          FX.$$("#diagTabs .v3-diag-tab").forEach(function (x) {
+            var on = x === tab;
+            x.classList.toggle("on", on);
+            x.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          if (FX.motion && diagRail) {
+            var sec = diagRail.querySelector('[data-dsec="' + target + '"]');
+            if (sec) FX.motion.stateSwitch(sec);
+          }
+        });
+      });
+
       loadModelStat();
       loadList(true);
       loop();

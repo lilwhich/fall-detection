@@ -311,3 +311,76 @@
   .v3-ov-sub > div:first-child { border-right: 0; border-bottom: 1px solid var(--fx-line); }
   .fx-dl { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ============================================================================
+   Border Beam 边缘流光（可按需挂载的独立修饰类，不覆盖 .card 等通用容器）
+   - .card-beam       ：常驻柔和流光（主高亮格 / 当前选中态）
+   - .card-beam-hover ：默认静止，:hover 时平滑渐显并流动（常规信息格）
+   - 仅动画 @property --beam-angle；不给宿主加 overflow: hidden；零交互遮挡
+   ========================================================================== */
+@property --beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes fx-beam-spin {
+  to { --beam-angle: 360deg; }
+}
+
+.card-beam,
+.card-beam-hover {
+  position: relative;
+}
+
+.card-beam::before,
+.card-beam-hover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: var(--beam-width);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    transparent 270deg,
+    var(--beam-color-from) 305deg,
+    var(--beam-color-to) 342deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(var(--fx-on-accent) 0 0) content-box,
+    linear-gradient(var(--fx-on-accent) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--fx-on-accent) 0 0) content-box,
+    linear-gradient(var(--fx-on-accent) 0 0);
+  mask-composite: exclude;
+  animation: fx-beam-spin var(--beam-duration) linear infinite;
+}
+
+.card-beam::before {
+  opacity: 1;
+}
+
+.card-beam-hover::before {
+  opacity: 0;
+  animation-play-state: paused;
+  transition: opacity 240ms var(--fx-ease);
+}
+
+.card-beam-hover:hover::before,
+.card-beam-hover:focus-within::before {
+  opacity: 1;
+  animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-beam::before,
+  .card-beam-hover::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

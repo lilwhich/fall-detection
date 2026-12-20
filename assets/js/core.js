@@ -175,6 +175,21 @@
     }
   };
 
+  /* ------------------------------------------------------------- 模型状态查询（在途去重） */
+  var _modelsInflight = null;
+  FX.getModels = function () {
+    if (_modelsInflight) return _modelsInflight;
+    _modelsInflight = FX.api("api/models").then(function (j) {
+      if (j && j.models) FX.state.modelStat = j.models;
+      _modelsInflight = null;
+      return j;
+    }, function (e) {
+      _modelsInflight = null;
+      throw e;
+    });
+    return _modelsInflight;
+  };
+
   /* ------------------------------------------------------------- 底部遥测三引擎灯 */
   FX.updateEngineTally = function () {
     function paint(id, ok, text) {
@@ -187,10 +202,7 @@
       }
       el.setAttribute("title", text);
     }
-    fetch("api/models", { cache: "no-store" }).then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
-    }).then(function (j) {
+    FX.getModels().then(function (j) {
       var m = (j && j.models) || {};
       var mlpOk = !!(m.mlp && m.mlp.available);
       var tcnOk = !!(m.tcn && m.tcn.available);

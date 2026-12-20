@@ -441,7 +441,7 @@
   async function loadModels() {
     try {
       var res = await Promise.all([
-        FX.api("api/models"),
+        FX.getModels(),
         experiments(),
         acceptance()
       ]);
@@ -478,7 +478,7 @@
               ["窗口 / 步长", st.config ? st.config.win + " s / " + st.config.stride + " s" : "—"],
               ["权重 OOF F1", st.deployed_macro_f1 != null ? st.deployed_macro_f1.toFixed(4) + "（" + (st.deployed_cv || "nested") + "）" : "—"]
             ];
-        return '<div class="v3-model-col">' +
+        return '<div class="v3-model-col card-beam-hover">' +
           '<div class="v3-model-head"><div class="v3-model-mark' + (k === "stgcn" ? " is-alt" : "") + '">' +
           meta.mark + '</div><div style="min-width:0"><div class="v3-model-name">' + meta.name + "</div>" +
           '<div class="v3-model-desc">' + FX.esc(meta.desc) + "</div></div></div>" +
