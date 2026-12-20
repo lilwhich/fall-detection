@@ -13,6 +13,7 @@
 """
 import json
 import os
+import uuid
 
 import cv2
 import numpy as np
@@ -26,10 +27,31 @@ def _pose_conf():
                 min_detection_confidence=0.3, min_tracking_confidence=0.3)
 
 
+def _load_fresh_cache(video_path, cache_json):
+    """单次读取并校验关键点缓存（mtime + 可选 source_size）；过期或损坏返回 None。"""
+    if not (cache_json and os.path.exists(cache_json)):
+        return None
+    try:
+        v_st = os.stat(video_path)
+        c_st = os.stat(cache_json)
+        if c_st.st_mtime_ns < v_st.st_mtime_ns:
+            return None
+        with open(cache_json, encoding="utf-8") as f:
+            d = json.load(f)
+        src_sz = d.get("source_size")
+        if src_sz is not None and int(src_sz) != v_st.st_size:
+            return None
+        return _build(d.get("name") or os.path.basename(cache_json), d["fps"],
+                      d.get("w", 0), d.get("h", 0), d["kp"])
+    except Exception:
+        return None
+
+
 def extract(video_path, name=None, cache_json=None):
     """抽关键点并返回 Sequence（labels 全 -2，fold=-1，seq_class='test'）。"""
-    if cache_json and os.path.exists(cache_json):
-        return _from_json(cache_json)
+    cached = _load_fresh_cache(video_path, cache_json)
+    if cached is not None:
+        return cached
 
     import mediapipe as mp                      # 延迟导入，纯数据脚本不强依赖
     from .. import config as _C                # noqa: F401  (保持导入顺序稳定)
@@ -63,10 +85,24 @@ def extract(video_path, name=None, cache_json=None):
 
     if cache_json:
         os.makedirs(os.path.dirname(cache_json), exist_ok=True)
-        with open(cache_json, "w", encoding="utf-8") as f:
-            json.dump({"name": name or os.path.basename(video_path), "fps": fps,
-                       "w": W, "h": H, "n": len(kps), "kp": kps},
-                      f, separators=(",", ":"))
+        try:
+            src_size = os.path.getsize(video_path)
+        except OSError:
+            src_size = None
+        tmp = cache_json + ".%s.tmp" % uuid.uuid4().hex[:8]
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"name": name or os.path.basename(video_path), "fps": fps,
+                           "w": W, "h": H, "n": len(kps), "source_size": src_size,
+                           "kp": kps},
+                          f, separators=(",", ":"))
+            os.replace(tmp, cache_json)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
     return _build(name or os.path.basename(video_path), fps, W, H, kps)
 
 

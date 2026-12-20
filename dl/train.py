@@ -28,6 +28,57 @@ from .models import MLP, TCN, STGCN
 
 NODE_MODELS = {"stgcn"}
 
+# MediaPipe 33 点解剖学左右镜像配对（rich flat_tensor: 33*7 + 4 = 235）
+_LR_PAIRS = (
+    (1, 4), (2, 5), (3, 6), (7, 8), (9, 10),
+    (11, 12), (13, 14), (15, 16), (17, 18), (19, 20),
+    (21, 22), (23, 24), (25, 26), (27, 28), (29, 30), (31, 32),
+)
+_LR_SWAP = list(range(33))
+for _a, _b in _LR_PAIRS:
+    _LR_SWAP[_a], _LR_SWAP[_b] = _b, _a
+
+
+def augment_training_windows(X_raw, y_raw, mode="rich", seed=42):
+    """仅在训练折内做骨架物理一致增强（绝不触碰验证/测试折）：
+      1. 份 1：原始窗口；
+      2. 份 2：解剖学左右镜像（交换左右关节 + x->1-x, vx->-vx, nx->-nx）；
+      3. 份 3：随机镜像 + 轻微高斯坐标抖动 + 随机短窗遮挡丢帧（模拟 1–4 帧丢点）。
+    当前支持 mode='rich'（7 通道 × 33 + 4 = 235 维）；其余模式原样返回。
+    """
+    if mode != "rich" or X_raw.ndim != 3 or X_raw.shape[-1] < 33 * 7:
+        return X_raw, y_raw
+    rng = np.random.default_rng(seed)
+    n, t_len, _ = X_raw.shape
+    c = 7
+
+    def _flip_block(arr):
+        blk = arr[:, :, :33 * c].reshape(len(arr), t_len, 33, c)[:, :, _LR_SWAP, :].copy()
+        blk[:, :, :, 0] = 1.0 - blk[:, :, :, 0]   # x -> 1 - x
+        blk[:, :, :, 3] = -blk[:, :, :, 3]        # vx -> -vx
+        blk[:, :, :, 5] = -blk[:, :, :, 5]        # nx -> -nx
+        out = arr.copy()
+        out[:, :, :33 * c] = blk.reshape(len(arr), t_len, 33 * c)
+        return out
+
+    x_flip = _flip_block(X_raw)
+    x_mix = X_raw.copy()
+    for i in range(n):
+        if rng.random() < 0.5:
+            x_mix[i] = x_flip[i]
+        if rng.random() < 0.6:
+            blk = x_mix[i, :, :33 * c].reshape(t_len, 33, c)
+            noise = rng.normal(0.0, 0.015, size=(t_len, 33, 2)).astype(np.float32)
+            blk[:, :, 0:2] += noise
+            blk[:, :, 5:7] += noise * 2.0
+            x_mix[i, :, :33 * c] = blk.reshape(t_len, 33 * c)
+        if rng.random() < 0.4 and t_len > 4:
+            dlen = int(rng.integers(1, 5))
+            d0 = int(rng.integers(0, t_len - dlen))
+            x_mix[i, d0:d0 + dlen, :] = np.nan
+    return (np.concatenate([X_raw, x_flip, x_mix], axis=0),
+            np.concatenate([y_raw, y_raw, y_raw], axis=0))
+
 
 def _seed(s):
     np.random.seed(s)
@@ -216,6 +267,8 @@ def main():
                     help="nested=内层验证选轮、外层重训后只测一次（推荐）；"
                          "outer=旧口径，外层测试折参与早停（有偏，仅用于复现历史结果）")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--aug", action="store_true",
+                    help="仅在训练折内启用骨架增强（解剖左右镜像 + 轻抖动 + 随机短窗遮挡）")
     ap.add_argument("--seqs", default=None,
                     help="序列名清单文件（每行一个），用于验收子集；缺省 = 全部 70 段")
     args = ap.parse_args()
@@ -275,13 +328,16 @@ def main():
             if node:
                 mu_i, sd_i, Xin_tr, (Xin_va,) = normalize_nodes(X[in_tr], M[in_tr], [X[in_va]])
                 Min_tr, Min_va = M[in_tr], M[in_va]
+                yin_tr = y[in_tr]
             else:
-                mu_i, sd_i, Xin_tr, (Xin_va,) = normalize_flat(X[in_tr], [X[in_va]])
+                Xitr_raw, yin_tr = (augment_training_windows(X[in_tr], y[in_tr], args.mode, seed=200 + k)
+                                    if args.aug else (X[in_tr], y[in_tr]))
+                mu_i, sd_i, Xin_tr, (Xin_va,) = normalize_flat(Xitr_raw, [X[in_va]])
                 Min_tr = Min_va = None
-            print("  折%d 内层: 训练折%s / 验证折%d（%d/%d 窗口）"
+            print("  折%d 内层: 训练折%s / 验证折%d（%d/%d 窗口%s）"
                   % (k, [f for f in inner_cands if f != inner_k], inner_k,
-                     len(in_tr), len(in_va)), flush=True)
-            _, best_in, hist_in = train_fold(Xin_tr, y[in_tr], Xin_va, y[in_va], args,
+                     len(Xin_tr), len(in_va), "，含增强" if args.aug else ""), flush=True)
+            _, best_in, hist_in = train_fold(Xin_tr, yin_tr, Xin_va, y[in_va], args,
                                              seed=100 + k, Mtr=Min_tr, Mva=Min_va)
             best_epoch = best_in["epoch"]
             inner_info = {"inner_fold": inner_k, "inner_val_macro_f1": round(best_in["f1"], 4)}
@@ -290,12 +346,15 @@ def main():
             if node:
                 mu, sd, Xtr, (Xva,) = normalize_nodes(X[tr], M[tr], [X[va]])
                 Mtr, Mva = M[tr], M[va]
+                ytr_use = y[tr]
             else:
-                mu, sd, Xtr, (Xva,) = normalize_flat(X[tr], [X[va]])
+                Xtr_raw, ytr_use = (augment_training_windows(X[tr], y[tr], args.mode, seed=500 + k)
+                                    if args.aug else (X[tr], y[tr]))
+                mu, sd, Xtr, (Xva,) = normalize_flat(Xtr_raw, [X[va]])
                 Mtr = Mva = None
             print("  折%d 外层重训 %d 轮（归一化只用训练折 %d 个窗口）"
-                  % (k, best_epoch, len(tr)), flush=True)
-            model, hist = train_fixed(Xtr, y[tr], args, seed=700 + k,
+                  % (k, best_epoch, len(Xtr)), flush=True)
+            model, hist = train_fixed(Xtr, ytr_use, args, seed=700 + k,
                                       epochs=max(1, best_epoch), Mtr=Mtr)
             hist = hist_in + hist
         else:

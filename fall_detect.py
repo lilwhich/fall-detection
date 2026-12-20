@@ -43,6 +43,11 @@ CFG = {
     "b_soft": 1.18,        # 边缘宽高比: 未达1.25但已明显变横
     "b_soft_area": 0.40,   # 前景框面积相对基线的偏离比例(倒地铺开/被压扁)
     "b_hold_sec": 0.50,    # 边缘证据需持续秒数(排除弯腰后直起)
+    # B路姿态一致性否决（防止 MOG2 浅色衣/背景碎片被误框为横向框）
+    "b_pose_veto": True,   # 仅当 A 路在事件段内高覆盖且明确高瘦直立时否决
+    "b_veto_cov": 0.80,    # 段内原始姿态有效帧占比阈值
+    "b_veto_asp": 0.60,    # 段内原始姿态宽高比上限（站立典型 0.2~0.45）
+    "b_veto_ang": 25.0,    # 段内原始躯干-竖直夹角上限（°）
     # 能量门控(第三路确认, 作用于融合后的事件)
     "e_gate": True,        # 是否启用能量门控
     "e_ratio": 2.48,       # 能量峰值比阈值 = 事件前1s峰值 / 前2~3s基线中位数
@@ -54,7 +59,10 @@ MP_DRAW = mp.solutions.drawing_utils
 
 
 def pose_scale_for(w, h):
-    """姿态推理的放大倍数: 小目标放大, 但把输入长边限制在 1280 以内，兼顾精度与速度。"""
+    """姿态推理的放大倍数: 仅对低分辨率小画面（长边 < 480px，如 URFD 320x240）放大；
+    640x480+ 保持原生 1.0x，避免 2x 双线性放大软化边缘导致 BlazePose 漏检（1.mp4 实测 34.1% -> 48.4%）。"""
+    if max(w, h) >= 480:
+        return 1.0
     s = CFG["pose_scale"]
     long_side = max(w, h) * s
     if long_side > 1280:
@@ -339,6 +347,49 @@ def energy_feats(energy, fps, t, cy=None):
             "drop": drop}
 
 
+def filter_b_with_pose(ev_b, feats, rows=None):
+    """B路误报否决: 若姿态 A 路在事件段 [t_start_idx, t_confirmed_idx] 内高覆盖且明确高瘦直立，
+    并且（提供 rows 时）B 路前景质心位于姿态髋部高度或上方（median(b_cy) <= median(a_hip)），
+    说明该横向框来自上半身前景碎片/背景差分噪声（如浅色衣物经过门框），予以否决。
+
+    - 使用原始 feats[i]（未插值、未平滑），A 路丢失关键点时绝不误否决。
+    - 保留 b_cy > a_hip 的情形：防止 A 路偶发卡死在直立幻觉框而人已真实倒地（如 fall-13-cam0）。
+    """
+    if not CFG.get("b_pose_veto") or not ev_b:
+        return list(ev_b), []
+    n = len(feats)
+    kept, vetoed = [], []
+    cov_thr = CFG["b_veto_cov"]
+    asp_thr = CFG["b_veto_asp"]
+    ang_thr = CFG["b_veto_ang"]
+    for e in ev_b:
+        i0 = max(0, int(e.get("t_start_idx", 0)))
+        i1 = min(n - 1, int(e.get("t_confirmed_idx", i0)))
+        seg = feats[i0:i1 + 1]
+        if not seg:
+            kept.append(e)
+            continue
+        ok_seg = [f for f in seg if f.get("ok")
+                  and not np.isnan(f.get("aspect", np.nan))
+                  and not np.isnan(f.get("angle", np.nan))]
+        cov = len(ok_seg) / float(len(seg))
+        upright = (cov >= cov_thr and ok_seg
+                   and max(f["aspect"] for f in ok_seg) < asp_thr
+                   and max(f["angle"] for f in ok_seg) < ang_thr)
+        upper_frag = True
+        if upright and rows is not None:
+            hips = [f["hip_y"] for f in ok_seg if not np.isnan(f.get("hip_y", np.nan))]
+            bcys = [rows[i]["cy"] for i in range(i0, min(i1 + 1, len(rows)))
+                    if rows[i].get("ok") and not np.isnan(rows[i].get("cy", np.nan))]
+            if hips and bcys:
+                upper_frag = float(np.median(bcys)) <= float(np.median(hips))
+        if upright and upper_frag:
+            vetoed.append(e)
+        else:
+            kept.append(e)
+    return kept, vetoed
+
+
 def fuse_events(ev_a, ev_b, window=1.0):
     """两路事件去重合并: 同一动作被两路各自抓到时(相距 < window)只计一次。
 
@@ -402,9 +453,12 @@ def detect(path, cb=None, annot_path=None):
     rows, fps_b, _ = run_route_b(
         path, cb=(lambda f: cb(0.55 + 0.40 * f)) if cb else None)
     ev_b, asp_b, cy = detect_falls_b(rows, fps_b)
+    ev_b, ev_b_vetoed = filter_b_with_pose(ev_b, feats, rows)
     ev_b2 = []
     if not ev_a and not ev_b:          # 两级都沉默时才启用边缘兜底
         ev_b2 = detect_falls_b_soft(rows, fps_b)
+        ev_b2, b2_vetoed = filter_b_with_pose(ev_b2, feats, rows)
+        ev_b_vetoed.extend(b2_vetoed)
         ev_b = ev_b2
     energy, _ = motion_energy(
         path, cb=(lambda f: cb(0.95 + 0.05 * f)) if cb else None)
@@ -413,7 +467,7 @@ def detect(path, cb=None, annot_path=None):
     return {"feats": feats, "rows": rows, "energy": energy, "writer": writer,
             "fps": fps, "fps_b": fps_b, "size": (W, H),
             "asp_a": asp_a, "hip": hip, "ang": ang, "asp_b": asp_b, "cy": cy,
-            "ev_a": ev_a, "ev_b": ev_b, "ev_b2": ev_b2,
+            "ev_a": ev_a, "ev_b": ev_b, "ev_b2": ev_b2, "b_vetoed": ev_b_vetoed,
             "fused_raw": fused, "events": kept, "rejected": dropped}
 
 

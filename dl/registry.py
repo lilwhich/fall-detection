@@ -19,6 +19,7 @@
     est = reg.load("tcn")                   # 五折集成的轻量封装（CPU）
     probs = est.predict(X)                  # X (N, T, 235) 已按**该折**归一化？否——见下
 """
+import copy
 import io
 import json
 import os
@@ -39,8 +40,8 @@ MODEL_LABELS = {"mlp": "MLP（非时序基线）", "tcn": "TCN（因果时序卷
                 "stgcn": "ST-GCN（实验性）"}
 PROD_MODELS = ("mlp", "tcn")          # 演示可选；stgcn 仅作实验保留
 
-# 权重集搜索顺序：优先用全量 70 段 nested（988 窗），其次验收子集 10 段 nested（152 窗），
-# 最后退回 outer（历史口径，指标偏乐观）。各套目录互不覆盖。
+# 权重集搜索顺序：优先用全量 70 段 nested（988 窗，跨机位 2.mp4 实测 MLP 0.999 / TCN 0.976），
+# 其次验收子集 10 段 nested（152 窗），最后退回 outer（历史口径，指标偏乐观）。各套目录互不覆盖。
 MODEL_SETS = ("models_full_nested", "models_nested", "models")
 
 SET_LABEL = {
@@ -79,17 +80,22 @@ class Fold:
 
     def __init__(self, name, k, model, mu, sd):
         self.name, self.k, self.model, self.mu, self.sd = name, k, model, mu, sd
+        self._net = None
+        self._net_key = None
 
     def normalize(self, X):
         """(N, T, F) 逐维标准化，NaN→0（与训练一致）。"""
         out = (X - self.mu) / self.sd
         return np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
 
-    def probs(self, X, bs=64):
+    def _get_net(self):
         import torch
         from .models import MLP, TCN, STGCN
         cfg = self.cfg
         in_dim = int(self.train_in_dim)
+        key = (cfg["model"], in_dim, cfg["ch"], cfg.get("drop", 0.3), id(self.model))
+        if self._net is not None and self._net_key == key:
+            return self._net
         if cfg["model"] == "tcn":
             net = TCN(in_dim, 3, ch=cfg["ch"], drop=cfg["drop"])
         elif cfg["model"] == "mlp":
@@ -100,6 +106,13 @@ class Fold:
             raise ValueError("未知模型: %s" % cfg["model"])
         net.load_state_dict(self.model)
         net.eval()
+        self._net = net
+        self._net_key = key
+        return net
+
+    def probs(self, X, bs=64):
+        import torch
+        net = self._get_net()
         x = self.normalize(X)
         out = []
         with torch.no_grad():
@@ -133,33 +146,39 @@ class Registry:
 
     def __init__(self):
         self._cache = {}
+        self._check_cache = {}
         self._lock = threading.Lock()
 
-    # ---------------- 状态检查 ----------------
-    def check(self, name):
-        """返回 {'name','available','state','reason',...}；state ∈ ok/missing/incompatible/error。"""
-        d = model_dir(name)
-        set_name = model_set_of(name)
-        info = {"name": name, "label": MODEL_LABELS.get(name, name),
+    @staticmethod
+    def _dir_signature(d, set_name):
+        """生成权重目录的文件签名（mtime_ns + size），磁盘变更时缓存自动失效。"""
+        if not os.path.isdir(d):
+            return (set_name, None)
+        names = ["metrics.json"]
+        for k in range(5):
+            names.append("fold%d.pt" % k)
+            names.append("fold%d_norm.npz" % k)
+        items = []
+        for fn in names:
+            p = os.path.join(d, fn)
+            try:
+                st = os.stat(p)
+                items.append((fn, st.st_mtime_ns, st.st_size))
+            except OSError:
+                items.append((fn, None, None))
+        return (set_name, tuple(items))
+
+    @staticmethod
+    def _base_info(name, d, set_name):
+        return {"name": name, "label": MODEL_LABELS.get(name, name),
                 "weights_set": set_name,
                 "weights_set_label": SET_LABEL.get(set_name, "-"),
                 "dir": os.path.relpath(d, C.PKG).replace("\\", "/") if os.path.isdir(d) else d,
                 "available": False, "state": "missing", "reason": "", "folds": [],
                 "expected_dim": expected_dim()}
-        if not os.path.isdir(d):
-            info["reason"] = "权重目录不存在（需从 Release 下载 models-v1 或重新训练）"
-            return info
 
-        mp = os.path.join(d, "metrics.json")
-        if not os.path.isfile(mp):
-            info["reason"] = "缺少 metrics.json，无法核验训练配置"
-            return info
-        try:
-            meta = _read_json(mp)
-        except Exception as e:
-            info["state"], info["reason"] = "error", "metrics.json 解析失败: %s" % e
-            return info
-
+    @staticmethod
+    def _fill_meta(info, meta):
         cfg = meta.get("config") or {}
         info["config"] = {k: cfg.get(k) for k in ("model", "win", "stride", "mode", "ch", "drop")}
         info["trained_windows"] = meta.get("windows")
@@ -170,13 +189,46 @@ class Registry:
         info["deployed_macro_f1"] = round(float(ov["macro_f1"]), 4) if "macro_f1" in ov else None
         info["deployed_ci95"] = [round(float(ci[0]), 4), round(float(ci[1]), 4)] if ci[0] is not None else None
         info["deployed_ms"] = meta.get("inference_ms_per_window")
+        return cfg
 
+    # ---------------- 状态检查 ----------------
+    def _check_unlocked(self, name, keep_folds=False):
+        """内部核验（调用方需持有 self._lock）；返回 (info, loaded_bundle_or_None)。"""
+        d = model_dir(name)
+        set_name = model_set_of(name)
+        sig = self._dir_signature(d, set_name)
+        if not keep_folds:
+            cached = self._check_cache.get(name)
+            if cached and cached[0] == sig:
+                return copy.deepcopy(cached[1]), None
+
+        info = self._base_info(name, d, set_name)
+        if not os.path.isdir(d):
+            info["reason"] = "权重目录不存在（需从 Release 下载 models-v1 或重新训练）"
+            self._check_cache[name] = (sig, copy.deepcopy(info))
+            return info, None
+
+        mp = os.path.join(d, "metrics.json")
+        if not os.path.isfile(mp):
+            info["reason"] = "缺少 metrics.json，无法核验训练配置"
+            self._check_cache[name] = (sig, copy.deepcopy(info))
+            return info, None
+        try:
+            meta = _read_json(mp)
+        except Exception as e:
+            info["state"], info["reason"] = "error", "metrics.json 解析失败: %s" % e
+            self._check_cache[name] = (sig, copy.deepcopy(info))
+            return info, None
+
+        cfg = self._fill_meta(info, meta)
         if cfg.get("model") != name:
             info["state"] = "incompatible"
             info["reason"] = "metrics.json 里的 model=%r 与目录名 %r 不符" % (cfg.get("model"), name)
-            return info
+            self._check_cache[name] = (sig, copy.deepcopy(info))
+            return info, None
 
-        folds, missing, bad = [], [], []
+        folds_meta, loaded_folds, missing, bad = [], [], [], []
+        exp = expected_dim(cfg.get("mode", "rich"))
         for k in range(5):
             pt = os.path.join(d, "fold%d.pt" % k)
             nz = os.path.join(d, "fold%d_norm.npz" % k)
@@ -188,69 +240,81 @@ class Registry:
                 ck = torch.load(pt, map_location="cpu")
                 in_dim = int(ck.get("in_dim", -1))
                 with np.load(nz) as z:
-                    mu, sd = z["mu"], z["sd"]
+                    mu = z["mu"].astype(np.float32).copy() if keep_folds else z["mu"]
+                    sd = z["sd"].astype(np.float32).copy() if keep_folds else z["sd"]
             except Exception as e:
                 bad.append("fold%d 读取失败: %s" % (k, e))
                 continue
-            exp = expected_dim(cfg.get("mode", "rich"))
             if in_dim != exp:
                 bad.append("fold%d 的 in_dim=%d，特征层当前为 %d 维" % (k, in_dim, exp))
             elif len(mu) != exp or len(sd) != exp:
                 bad.append("fold%d 的 mu/sd 长度 %d/%d ≠ %d" % (k, len(mu), len(sd), exp))
             else:
-                folds.append({"fold": k, "in_dim": in_dim,
-                              "win": ck.get("win", cfg.get("win")),
-                              "cv": ck.get("cv", "-")})
+                folds_meta.append({"fold": k, "in_dim": in_dim,
+                                   "win": ck.get("win", cfg.get("win")),
+                                   "cv": ck.get("cv", "-")})
+                if keep_folds:
+                    f = Fold(name, k, ck["state"], mu, sd)
+                    f.cfg = cfg
+                    f.train_in_dim = in_dim
+                    loaded_folds.append(f)
 
-        info["folds"] = folds
+        info["folds"] = folds_meta
         if bad:
             info["state"] = "incompatible"
             info["reason"] = "；".join(bad[:3])
-            return info
+            self._check_cache[name] = (sig, copy.deepcopy(info))
+            return info, None
         if missing:
             info["state"] = "missing"
             info["reason"] = "缺少第 %s 折的权重或归一化参数" % missing
-            return info
+            self._check_cache[name] = (sig, copy.deepcopy(info))
+            return info, None
 
         info["state"], info["available"] = "ok", True
         info["reason"] = "%s；5 折权重与归一化参数齐备，输入维度 %d 与特征层一致" % (
             SET_LABEL.get(set_name, set_name), info["expected_dim"])
-        return info
+        self._check_cache[name] = (sig, copy.deepcopy(info))
+        bundle = (loaded_folds, meta, sig) if keep_folds else None
+        return info, bundle
+
+    def check(self, name):
+        """返回 {'name','available','state','reason',...}；state ∈ ok/missing/incompatible/error。"""
+        with self._lock:
+            info, _ = self._check_unlocked(name, keep_folds=False)
+            return info
 
     def status(self):
         return {n: self.check(n) for n in MODEL_LABELS}
 
     # ---------------- 加载 ----------------
     def load(self, name):
-        """加载五折集成；不可用时抛 RuntimeError（带具体原因，不静默降级）。"""
+        """加载五折集成；单遍读取并同步核验缓存，不可用时抛 RuntimeError。"""
         with self._lock:
-            if name in self._cache:
-                return self._cache[name]
-            info = self.check(name)
-            if not info["available"]:
+            d = model_dir(name)
+            set_name = model_set_of(name)
+            sig = self._dir_signature(d, set_name)
+            ens = self._cache.get(name)
+            if ens is not None and getattr(ens, "_dir_sig", None) == sig:
+                return ens
+            cached = self._check_cache.get(name)
+            if cached and cached[0] == sig and not cached[1]["available"]:
+                raise RuntimeError("模型 %s 不可用（%s）：%s"
+                                   % (name, cached[1]["state"], cached[1]["reason"]))
+            info, bundle = self._check_unlocked(name, keep_folds=True)
+            if not info["available"] or bundle is None:
                 raise RuntimeError("模型 %s 不可用（%s）：%s"
                                    % (name, info["state"], info["reason"]))
-            import torch
-            d = model_dir(name)
-            meta = _read_json(os.path.join(d, "metrics.json"))
-            cfg = meta["config"]
-            folds = []
-            for k in range(5):
-                ck = torch.load(os.path.join(d, "fold%d.pt" % k), map_location="cpu")
-                with np.load(os.path.join(d, "fold%d_norm.npz" % k)) as z:
-                    mu = z["mu"].astype(np.float32).copy()
-                    sd = z["sd"].astype(np.float32).copy()
-                f = Fold(name, k, ck["state"], mu, sd)
-                f.cfg = cfg
-                f.train_in_dim = int(ck["in_dim"])
-                folds.append(f)
+            folds, meta, sig = bundle
             ens = Ensemble(name, folds, meta)
+            ens._dir_sig = sig
             self._cache[name] = ens
             return ens
 
     def clear(self):
         with self._lock:
             self._cache.clear()
+            self._check_cache.clear()
 
 
 # 进程内单例，供 app.py 使用

@@ -215,6 +215,15 @@ def process(path, cb=None, dl_models=()):
     if dl_models:
         dl_result = run_dl(path, tuple(dl_models), cb=step)
 
+    hybrid_result = None
+    if dl_result:
+        try:
+            from dl import fusion as DF
+            hybrid_result = DF.fuse_rule_and_dl(data.get("events") or [], dl_result, min_win_cov=0.50)
+        except Exception as e:
+            hybrid_result = {"mode": "hybrid", "error": "%s: %s" % (type(e).__name__, e),
+                             "events": [], "rejected": [], "fall_count": 0}
+
     sbs_path = os.path.join(OUTPUT, f"{name}_sidebyside.mp4")
     step(0.90, "合成骨骼特征视图")
     stats = sbs.process(path, sbs_path, demo_json,
@@ -238,6 +247,7 @@ def process(path, cb=None, dl_models=()):
         "feature_poster": f"output/{os.path.basename(feat_poster)}",
         "created": round(time.time(), 1),
         "dl": dl_result,
+        "hybrid": hybrid_result,
         "meta": {"w": info["w"], "h": info["h"], "fps": info["fps"],
                  "duration": info["duration"], "codec": info["codec"],
                  "transcoded": transcoded, "skel_frames": stats["skel_frames"],

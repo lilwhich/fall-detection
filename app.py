@@ -92,7 +92,7 @@ def job_worker():
 
             if kind == "infer":
                 data = _infer_one(name, path, models[0])
-                meta = {"name": data.get("name"), "dl": data.get("dl")}
+                meta = {"name": data.get("name"), "dl": data.get("dl"), "hybrid": data.get("hybrid")}
             else:
                 with OUTPUT_LOCK:
                     data = pipeline.process(path, cb, dl_models=models)
@@ -138,15 +138,24 @@ def job_worker():
 
 
 def _infer_one(name, path, model):
-    """对已入库视频补跑单个深度模型，结果原子合并进该视频的 demo JSON。"""
+    """对已入库视频补跑单个深度模型，复用关键点缓存并同步重算 hybrid 融合结论。"""
     import dl.infer as DI
-    r = DI.infer_video(path, model=model)
+    kp_cache = os.path.join(OUTPUT, "_kpcache", name + ".json")
+    r = DI.infer_video(path, model=model, kp_cache=kp_cache)
     dj = os.path.join(DEMODIR, name + ".json")
     data = {}
     if os.path.isfile(dj):
         with open(dj, encoding="utf-8") as f:
             data = json.load(f)
     data.setdefault("dl", {})[model] = r
+    hybrid_result = None
+    try:
+        from dl import fusion as DF
+        hybrid_result = DF.fuse_rule_and_dl(data.get("events") or [], data["dl"], min_win_cov=0.50)
+    except Exception as e:
+        hybrid_result = {"mode": "hybrid", "error": "%s: %s" % (type(e).__name__, e),
+                         "events": [], "rejected": [], "fall_count": 0}
+    data["hybrid"] = hybrid_result
     os.makedirs(DEMODIR, exist_ok=True)
     tmp = dj + ".%s.tmp" % uuid.uuid4().hex[:8]
     try:
@@ -159,7 +168,7 @@ def _infer_one(name, path, model):
                 os.remove(tmp)
             except OSError:
                 pass
-    return {"name": name, "dl": {model: r}}
+    return {"name": name, "dl": {model: r}, "hybrid": hybrid_result}
 
 
 threading.Thread(target=job_worker, daemon=True).start()
@@ -583,6 +592,7 @@ def delete_video(name):
         os.path.join(OUTPUT, name + "_feature.mp4"),
         os.path.join(OUTPUT, name + "_poster.jpg"),
         os.path.join(OUTPUT, name + "_feature_poster.jpg"),
+        os.path.join(OUTPUT, "_kpcache", name + ".json"),
     ]
     removed = []
     for p in victims:
@@ -875,10 +885,14 @@ class Handler(SimpleHTTPRequestHandler):
             sys.stderr.write(f"  {msg}\n")
 
 
+class FallServer(ThreadingHTTPServer):
+    request_queue_size = 64
+    daemon_threads = True
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    srv.daemon_threads = True
+    srv = FallServer(("127.0.0.1", port), Handler)
     print("=" * 58)
     print("  跌倒检测演示台")
     print(f"  打开: http://127.0.0.1:{port}/demo.html")

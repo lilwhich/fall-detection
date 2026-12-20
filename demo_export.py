@@ -26,8 +26,15 @@ def label_states(feats, asp_a, hip, ang, rows, asp_b, cy, fps, energy):
         t = feats[i]["t"]
         a_ok = feats[i]["ok"] and not np.isnan(asp_a[i])
         eb = asp_b[i] if i < len(asp_b) else np.nan
-        # 形态融合: 取两路较大值, 避免姿态模型在躺卧帧"幻觉"成立姿
-        cand = [x for x in (asp_a[i] if a_ok else np.nan, eb) if not np.isnan(x)]
+        # 形态融合: 通常取两路较大值，避免姿态模型在躺卧帧"幻觉"成立姿；
+        # 但若姿态 A 路原始值可靠且明确高瘦直立（与 B 路一致性否决同口径），不被碎片前景框覆写为倒地。
+        a_upright = (a_ok and fd.CFG.get("b_pose_veto")
+                     and not np.isnan(feats[i].get("aspect", np.nan))
+                     and not np.isnan(feats[i].get("angle", np.nan))
+                     and feats[i]["aspect"] < fd.CFG["b_veto_asp"]
+                     and feats[i]["angle"] < fd.CFG["b_veto_ang"])
+        cand = [x for x in (asp_a[i] if a_ok else np.nan,
+                            np.nan if a_upright else eb) if not np.isnan(x)]
         aspect = max(cand) if cand else np.nan
         src = "pose" if (a_ok and aspect == asp_a[i]) else ("bg" if not np.isnan(eb) else "none")
         drop = abs(d_hip[i]) if a_ok else 0.0
