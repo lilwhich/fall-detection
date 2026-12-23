@@ -116,6 +116,71 @@
     }
   };
 
+  /* ------------------------------------------------------------- 确认弹窗 */
+  // 原生 confirm() 在嵌入式预览（沙箱 iframe）里会被静默拦截并直接返回 false，
+  // 表现为「点删除没反应」；统一改用页内弹窗，返回 Promise<boolean>。
+  FX.confirm = function (opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var prevFocus = document.activeElement;
+      var mask = document.createElement("div");
+      mask.className = "fx-modal-mask";
+      mask.innerHTML =
+        '<div class="fx-modal" role="dialog" aria-modal="true" aria-labelledby="fxModalTitle" aria-describedby="fxModalBody">' +
+          '<div class="fx-modal-title" id="fxModalTitle"></div>' +
+          '<div class="fx-modal-body" id="fxModalBody"></div>' +
+          '<div class="fx-modal-actions">' +
+            '<button type="button" class="fx-btn fx-btn-sm" data-act="cancel"></button>' +
+            '<button type="button" class="fx-btn fx-btn-sm is-primary" data-act="ok"></button>' +
+          '</div>' +
+        '</div>';
+      mask.querySelector(".fx-modal-title").textContent = opts.title || "确认操作";
+      var body = mask.querySelector(".fx-modal-body");
+      body.textContent = opts.message || "";
+      if (opts.detail) {
+        var det = document.createElement("div");
+        det.className = "fx-modal-detail";
+        det.textContent = opts.detail;
+        body.appendChild(det);
+      }
+      var btnCancel = mask.querySelector('[data-act="cancel"]');
+      var btnOk = mask.querySelector('[data-act="ok"]');
+      btnCancel.textContent = opts.cancelText || "取消";
+      btnOk.textContent = opts.okText || "确定";
+      if (opts.danger) {
+        btnOk.classList.remove("is-primary");
+        btnOk.classList.add("is-danger");
+      }
+      var done = false;
+      function close(val) {
+        if (done) return;
+        done = true;
+        document.removeEventListener("keydown", onKey, true);
+        mask.classList.remove("on");
+        setTimeout(function () { mask.remove(); }, 140);
+        if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) {} }
+        resolve(val);
+      }
+      function onKey(e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          close(false);
+        }
+      }
+      btnCancel.addEventListener("click", function (e) { e.stopPropagation(); close(false); });
+      btnOk.addEventListener("click", function (e) { e.stopPropagation(); close(true); });
+      mask.addEventListener("click", function (e) {
+        if (e.target === mask) { e.stopPropagation(); close(false); }
+      });
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(mask);
+      requestAnimationFrame(function () { mask.classList.add("on"); });
+      // 破坏性操作默认把焦点放在「取消」上，误按回车不会直接删掉
+      btnCancel.focus();
+    });
+  };
+
   /* ------------------------------------------------------------- 路由 */
   FX.PAGES = {
     detect:      { title: "视频检测", sub: "上传视频 · 双画布同步骨架 · 五级判定 / 深度模型推理" },

@@ -1430,6 +1430,39 @@ body.v3-app {
 .fx-progress-top b { font-size: var(--v3-fs-sm); color: var(--fx-ink); }
 .fx-progress-msg { margin-top: 5px; font-size: var(--v3-fs-xs); color: var(--fx-ink-3); word-break: break-all; }
 
+/* 页内确认弹窗（替代原生 confirm，嵌入式预览里原生弹窗会被拦截） */
+.fx-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 7, 12, 0.62);
+  opacity: 0;
+  transition: opacity 140ms var(--fx-ease);
+}
+.fx-modal-mask.on { opacity: 1; }
+.fx-modal {
+  width: min(360px, calc(100vw - 32px));
+  padding: 14px 16px 12px;
+  background: var(--fx-recess);
+  border: 1px solid var(--fx-line-ctl);
+  border-radius: var(--v3-r-pop);
+  box-shadow: var(--fx-pop-shadow);
+}
+.fx-modal-title { font-size: var(--v3-fs-sm); font-weight: 600; color: var(--fx-ink); }
+.fx-modal-body { margin-top: 8px; font-size: var(--v3-fs-xs); color: var(--fx-ink-2); line-height: 1.6; word-break: break-word; }
+.fx-modal-detail { margin-top: 4px; color: var(--fx-ink-3); }
+.fx-modal-actions { margin-top: 14px; display: flex; justify-content: flex-end; gap: 8px; }
+.fx-btn.is-danger {
+  background: var(--fx-fall-solid);
+  border-color: var(--fx-fall-border);
+  color: var(--fx-on-accent);
+}
+.fx-btn.is-danger:hover { background: var(--fx-fall-border); border-color: var(--fx-fall); color: var(--fx-on-accent); }
+.fx-btn.is-danger:focus-visible { outline: 2px solid var(--fx-fall); outline-offset: 1px; }
+
 .fx-dropmask {
   position: fixed;
   inset: 0;

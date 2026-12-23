@@ -531,6 +531,68 @@ async function main() {
     }).catch(() => {});
   }
 
+  section("6b. 上传分析进度条 + 素材库叉号删除（真实 UI 流程）");
+  await evaluate(`(() => {
+    window.__progSamples = [];
+    window.__progDone = false;
+    // 上一节推理结束后 #pstage 文本仍是「识别完成」，先清空，避免把旧文本当成本次上传完成
+    var st0 = document.getElementById("pstage");
+    if (st0) st0.textContent = "";
+    window.__progTimer = setInterval(function () {
+      var el = document.getElementById("prog");
+      var stage = (document.getElementById("pstage") || {}).textContent || "";
+      if (stage === "识别完成") window.__progDone = true;
+      window.__progSamples.push({
+        on: !!(el && el.classList.contains("on")),
+        stage: stage,
+        pct: (document.getElementById("ppct") || {}).textContent || ""
+      });
+    }, 120);
+    fetch("videos/2.mp4").then(function (r) { return r.blob(); }).then(function (blob) {
+      FX.detect.upload(new File([blob], "_uiprog.mp4", { type: "video/mp4" }));
+    });
+    return true;
+  })()`);
+  const progDone = await waitExpr("window.__progDone === true", 90000);
+  const progInfo = await evaluate(`(() => {
+    clearInterval(window.__progTimer);
+    var s = window.__progSamples || [];
+    var stages = [], pcts = [];
+    s.forEach(function (x) {
+      if (x.on && stages.indexOf(x.stage) < 0) stages.push(x.stage);
+      if (/分析中/.test(x.stage) && pcts.indexOf(x.pct) < 0) pcts.push(x.pct);
+    });
+    return { n: s.length, stages: stages, pcts: pcts, last: s.length ? s[s.length - 1] : null };
+  })()`);
+  check("上传后进入分析阶段并显示进度", !!progDone && progInfo.stages.some(function (x) { return /分析中/.test(x); }),
+    "阶段：" + (progInfo.stages || []).join(" → ").slice(0, 80));
+  check("分析进度随任务推进（至少 2 个不同百分比）", (progInfo.pcts || []).length >= 2,
+    (progInfo.pcts || []).join(" "));
+  check("分析完成显示 100%", !!(progInfo.last && progInfo.last.pct === "100%"),
+    progInfo.last ? progInfo.last.stage : "");
+  await waitExpr("(() => { return Array.from(document.querySelectorAll('#tabs .fx-videoitem')).some(function (b) { return b.dataset.id === 'uiprog'; }); })()", 15000);
+  const delFlow = await evaluate(`(async () => {
+    var item = document.querySelector('#tabs .fx-videoitem[data-id="uiprog"]');
+    if (!item) return { ok: false, why: "未找到条目" };
+    var del = item.querySelector('[data-del]');
+    if (!del) return { ok: false, why: "无叉号" };
+    del.click();
+    await new Promise(function (r) { setTimeout(r, 250); });
+    var mask = document.querySelector('.fx-modal-mask');
+    if (!mask) return { ok: false, why: "未弹出页内确认框" };
+    var title = (mask.querySelector('.fx-modal-title') || {}).textContent || "";
+    mask.querySelector('[data-act="ok"]').click();
+    for (var i = 0; i < 40; i++) {
+      await new Promise(function (r) { setTimeout(r, 250); });
+      if (!document.querySelector('#tabs .fx-videoitem[data-id="uiprog"]')) return { ok: true, title: title };
+    }
+    return { ok: false, why: "确认后条目仍在列表", title: title };
+  })()`);
+  check("叉号弹出页内确认框并移除条目", !!(delFlow && delFlow.ok), delFlow ? (delFlow.why || delFlow.title) : "无返回");
+  const libAfter = await (await fetch(ROOT_URL + "/api/videos")).json();
+  check("移除后素材列表与后端一致", !(libAfter.videos || []).some(function (v) { return v.id === "uiprog"; }),
+    "共 " + ((libAfter.videos || []).length) + " 段");
+
   section("7. 权重缺失时的降级表现（模拟 /api/models，不涉及推理数值）");
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/models*", requestStage: "Request" }] });
   fetchHandler = async (msg) => {

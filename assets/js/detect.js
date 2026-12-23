@@ -529,7 +529,14 @@
   }
 
   async function removeVideo(id) {
-    if (!global.confirm("移除「" + id + "」？\n会同时删除该视频与其生成的特征视频、数据文件。")) return;
+    var ok = await FX.confirm({
+      title: "移除视频",
+      message: "移除「" + id + "」？",
+      detail: "会同时删除该视频与其生成的特征视频、数据文件。",
+      okText: "移除",
+      danger: true
+    });
+    if (!ok) return;
     try {
       await FX.post("api/delete", { name: id });
       FX.toast("已移除 " + id, "ok");
@@ -1316,26 +1323,46 @@
   }
 
   /* ---------------------------------------------------------- 上传与队列 */
-  async function upload(file) {
-    if (!file) return;
-    FX.progress.show("上传中…", 0, file.name);
-    try {
-      var r = await fetch("api/upload", {
-        method: "POST",
-        headers: { "X-Filename": encodeURIComponent(file.name) },
-        body: file
-      });
-      var j = await r.json();
-      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
-      S.activeJob = j.job;
-      FX.progress.show("已上传，等待处理…", 0.02,
-        FX.fmtSize(j.size) + " · 解码 " + j.seconds + " s · " + j.name);
-      startPoll();
-    } catch (e) {
-      FX.progress.show("上传失败", 1, e.message);
-      FX.toast(e.message, "err", "上传失败");
-      setTimeout(function () { FX.progress.hide(); }, 5000);
-    }
+  function upload(file) {
+    if (!file) return Promise.resolve();
+    // 用 XHR 而不是 fetch：只有 XHR 能拿到上传字节进度，进度条才不会卡在 0%
+    FX.progress.show("上传中…", 0, file.name + " · " + FX.fmtSize(file.size));
+    return new Promise(function (resolve) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "api/upload");
+      xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+      xhr.upload.onprogress = function (ev) {
+        if (!ev.lengthComputable) return;
+        var f = Math.max(0, Math.min(1, ev.loaded / ev.total));
+        FX.progress.show("上传中…", f,
+          file.name + " · " + FX.fmtSize(ev.loaded) + " / " + FX.fmtSize(ev.total));
+      };
+      xhr.onload = function () {
+        var j = {};
+        try { j = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
+        if (xhr.status < 200 || xhr.status >= 300) {
+          var msg = j.error || ("HTTP " + xhr.status);
+          FX.progress.show("上传失败", 1, msg);
+          FX.toast(msg, "err", "上传失败");
+          setTimeout(function () { FX.progress.hide(); }, 5000);
+          resolve();
+          return;
+        }
+        S.activeJob = j.job;
+        // 上传完成 → 进入分析阶段：进度条由 poll() 按 /api/job 的 progress/stage 驱动
+        FX.progress.show("分析中…", 0.01,
+          FX.fmtSize(j.size) + " · " + j.seconds + " s · " + j.name);
+        startPoll();
+        resolve();
+      };
+      xhr.onerror = function () {
+        FX.progress.show("上传失败", 1, "网络错误，服务可能已断开");
+        FX.toast("上传失败：网络错误", "err", file.name);
+        setTimeout(function () { FX.progress.hide(); }, 5000);
+        resolve();
+      };
+      xhr.send(file);
+    });
   }
 
   async function scan() {
@@ -1377,6 +1404,17 @@
       return;   // 服务重启时静默重试
     }
     showJobProgress(j);
+    // 分析阶段：把后端回报的 progress/stage 同步到右下角进度浮层，
+    // 否则上传完成后浮层会一直停在「已上传，等待处理… 2%」直到结束
+    if (j.state === "queued" || j.state === "running") {
+      var frac = Math.max(0.01, Math.min(0.99, j.progress || 0));
+      var stage = j.state === "queued"
+        ? "排队中…"
+        : "分析中 · " + (j.stage || "处理中");
+      var detail = (j.name || "") +
+        (j.models && j.models.length ? " · " + j.models.join(" + ") : "");
+      FX.progress.show(stage, frac, detail);
+    }
     if (j.state === "queued") return;
     if (j.state === "running") return;
     if (j.state === "done") {
