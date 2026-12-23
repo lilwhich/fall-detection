@@ -6,8 +6,8 @@
 
 做了什么
 --------
-1. 依次运行 regression / dl / acceptance / inference / frontend 五个脚本（子进程，
-   互不影响），收集各自写的 output/test_report.d/<module>.json；
+1. 依次运行 regression / hybrid / dl / acceptance / inference / rule_tools / event_link /
+   frontend 八个脚本（子进程，互不影响），收集各自写的 output/test_report.d/<module>.json；
 2. 起一个临时服务（127.0.0.1:8790）与无头 Edge，跑浏览器交互（CDP）那套；
    没有 node / Edge 时明确记 SKIP 并说明缺什么；
 3. 汇总为 output/test_report.json，打印 PASS/FAIL/SKIP 矩阵。
@@ -32,6 +32,7 @@ PY = sys.executable
 
 MODULES = [
     ("regression", ["tests/test_regression.py"]),
+    ("hybrid", ["tests/test_hybrid.py"]),
     ("dl", ["tests/test_dl.py"]),
     ("acceptance", ["tests/test_acceptance.py"]),
     ("inference", ["tests/test_inference.py"]),
@@ -39,10 +40,9 @@ MODULES = [
     ("event_link", ["tests/test_event_link.py"]),
     ("frontend", ["tests/test_frontend.py"]),
 ]
-TITLES = {"regression": "规则系统", "dl": "数据层与模型", "acceptance": "验收数据",
-          "inference": "深度推理", "rule_tools": "规则工具链",
-          "event_link": "事件关联与导出",
-          "frontend": "前端契约", "cdp": "浏览器交互"}
+TITLES = {"regression": "规则系统", "hybrid": "混合融合与姿态否决", "dl": "数据层与模型",
+          "acceptance": "验收数据", "inference": "深度推理", "rule_tools": "规则工具链",
+          "event_link": "事件关联与导出", "frontend": "前端契约", "cdp": "浏览器交互"}
 STRICT = ("--strict" in sys.argv) or (os.environ.get("FD_STRICT") == "1")
 
 

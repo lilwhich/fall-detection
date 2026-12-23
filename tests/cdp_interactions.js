@@ -237,21 +237,34 @@ async function main() {
     spacePlay ? ("paused: " + spacePlay.before + " → " + spacePlay.after) : "未执行");
 
   // 跨页回归（P0-4）：访问模型中心后回检测页，S.modelStat 不应被外层对象覆写
+  // /api/models 首次调用要加载权重做自检（冷启动约 3s），因此等待 modelStat 就绪再回检测页，
+  // 而不是固定等 600ms——断言的是状态是否正确，不是接口有多快。
   const crossPage = await evaluate(`(() => {
     FX.go("models");
-    return new Promise((res) => setTimeout(() => {
-      FX.go("detect");
-      setTimeout(() => {
+    return new Promise((res) => {
+      var t0 = Date.now();
+      (function waitStat() {
         var ms = FX.state.modelStat || {};
-        var mlpBtn = document.querySelector('#modesel [data-mode="mlp"]');
-        res({
-          hasMlp: !!(ms.mlp && typeof ms.mlp.available === "boolean"),
-          hasTcn: !!(ms.tcn && typeof ms.tcn.available === "boolean"),
-          mlpAvailable: !!(ms.mlp && ms.mlp.available),
-          mlpDisabled: mlpBtn ? mlpBtn.getAttribute("aria-disabled") : "missing"
-        });
-      }, 350);
-    }, 600));
+        var ready = !!(ms.mlp && typeof ms.mlp.available === "boolean"
+                       && ms.tcn && typeof ms.tcn.available === "boolean");
+        if (ready || Date.now() - t0 > 8000) {
+          FX.go("detect");
+          setTimeout(() => {
+            var st = FX.state.modelStat || {};
+            var mlpBtn = document.querySelector('#modesel [data-mode="mlp"]');
+            res({
+              hasMlp: !!(st.mlp && typeof st.mlp.available === "boolean"),
+              hasTcn: !!(st.tcn && typeof st.tcn.available === "boolean"),
+              mlpAvailable: !!(st.mlp && st.mlp.available),
+              mlpDisabled: mlpBtn ? mlpBtn.getAttribute("aria-disabled") : "missing",
+              waitedMs: Date.now() - t0
+            });
+          }, 350);
+          return;
+        }
+        setTimeout(waitStat, 100);
+      })();
+    });
   })()`);
   check("访问模型中心后回检测页，modelStat 仍可读到各模型状态",
     crossPage && crossPage.hasMlp && crossPage.hasTcn && crossPage.mlpDisabled !== "true",

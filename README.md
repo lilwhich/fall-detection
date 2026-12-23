@@ -624,7 +624,7 @@ E = mean(|g[i] - g[i-1]|)          # 逐像素差取绝对值后求平均
 
 逐帧宽表按「一视频一表、每帧一行、每列一个特征」组织：**11936 行 × 182 列**。
 
-- MediaPipe 全部 33 关键点的 x / y / visibility + 21 个几何量（躯干长、四肢长、肩宽、髋宽、头部与脚踝高度等）
+- 17 个 COCO 关键点（鼻尖、双眼、双耳、双肩、双肘、双腕、双髋、双膝、双踝）的 x / y / visibility（51 列）+ 21 个几何量（躯干长、四肢长、肩宽、髋宽、头部与脚踝高度等）
 - 补充关节角、身体比例、位置与离地距离、归一化速度、0.5s / 1.0s 滚动统计
 - 前缀约定：`meta_*` 元信息（不入模）、`label_*` 标签、`feat_*` 可入模特征
 - **滚动窗口全部因果**（只看过去，不偷看未来）；缺失留空不插值（缺失本身也是信息）
@@ -719,6 +719,7 @@ $P tests/test_dl.py               # 37 项（合成序列 / URFD / 模型结构�
 ```
 
 细节见 [`docs/dl_guide.md`](docs/dl_guide.md) 与 [`docs/dl_results.md`](docs/dl_results.md)。
+两阶段混合融合（规则 + B 路姿态否决 + MLP/TCN 语义复核）的机制与 URFD 实跑验证见 [`docs/hybrid_fusion.md`](docs/hybrid_fusion.md)，复现命令 `$P tools/verify_hybrid.py`。
 
 ### 网页里的深度推理（真实前向，但属离线分析）
 
